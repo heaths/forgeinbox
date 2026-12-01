@@ -16,6 +16,7 @@ Plan (source of truth, Claude Doc): https://claude.ai/artifact/1V863Wa2uBGXa8xhZ
 - `ForgeInbox/Adapters/` ForgeAdapter protocol (actor per account; holds items+validators together in memory) + one adapter per Kit.
 - `ForgeInbox/Polling/`, `Presentation/` (grouping/sort, pure funcs), `UI/` (views).
 - `ForgeInbox/Services/<Area>/` Scheduling, Conditions, State, Networking, Notifications, Credentials, AuthPresentation, LaunchAtLogin. Platform imports only here, behind `#if os(...)`.
+- `Design/Icons/` source SVGs from plan Branding (not bundled). `IconComposer/` = layer SVGs used by `ForgeInbox/AppIcon.icon` (Icon Composer bundle; the app icon, no appiconset). Asset catalog: MenuBarIcon (18pt template), StateIcons/* (template, currentColor→#000).
 - `Packages/<Forge>Kit/` standalone API clients (GitHubKit done; GitLabKit, GiteaKit, TangledKit later). Shape: Package.swift (macOS 14, iOS 17, tools 6.0), `Sources/<Kit>/`, `Tests/<Kit>Tests/` + `Fixtures/*.json`.
 
 ## Kit rules

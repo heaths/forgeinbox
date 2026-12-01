@@ -6,7 +6,8 @@ struct ForgeInboxApp: App {
     @State private var launchAtLogin = LaunchAtLogin()
 
     var body: some Scene {
-        MenuBarExtra("Forge Inbox", systemImage: "tray") {
+        // MenuBarIcon is a template image, so macOS tints it for light, dark and highlighted menu bars.
+        MenuBarExtra("Forge Inbox", image: "MenuBarIcon") {
             MenuBarContentView()
                 .environment(launchAtLogin)
         }

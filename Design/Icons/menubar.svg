@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824" width="24" height="24">
+  <title>Forge Inbox menu bar icon (template)</title>
+  <!-- Same geometry as appicon.svg (viewBox is the app icon's rounded square). Template image: black + alpha only. -->
+  <defs>
+    <mask id="knockout" maskUnits="userSpaceOnUse" x="100" y="100" width="824" height="824">
+      <rect x="100" y="100" width="824" height="824" fill="#fff"/>
+      <g transform="translate(406.42 298.57) rotate(-45)"><path d="M-200.0 -67.5 L32.0 -67.5 L200.0 -13.5 L200.0 13.5 L32.0 67.5 L-200.0 67.5 Z" fill="#000" stroke="#000" stroke-width="104" stroke-linejoin="round"/></g>
+    </mask>
+  </defs>
+  <g mask="url(#knockout)" fill="none" stroke="#000" stroke-linejoin="round">
+    <path d="M170 440h228l92 92v361H170z" stroke-width="56"/>
+  </g>
+  <path d="M406.4 298.6L791.4 683.6" stroke="#000" stroke-width="86" stroke-linecap="round"/>
+  <g transform="translate(406.42 298.57) rotate(-45)"><path d="M-200.0 -67.5 L32.0 -67.5 L200.0 -13.5 L200.0 13.5 L32.0 67.5 L-200.0 67.5 Z" fill="#000" stroke="#000" stroke-width="44" stroke-linejoin="round"/></g>
+  <!-- unread preview only (the app draws this in code with the accent color):
+  <circle cx="824" cy="215" r="112" fill="#0A84FF"/> -->
+</svg>
