@@ -4,3 +4,9 @@ xcuserdata/
 DerivedData/
 .build/
 .swiftpm/
+
+# Claude Code: local-only files. Shared config (.claude/settings.json, skills/, agents/, commands/, .mcp.json) is committed.
+.claude/settings.local.json
+.claude/worktrees/
+.claude/.cc-writes
+CLAUDE.local.md

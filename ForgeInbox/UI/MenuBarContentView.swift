@@ -6,6 +6,8 @@ struct MenuBarContentView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(InboxStore.self) private var inbox
     @Environment(\.openWindow) private var openWindow
+    // True while the menu bar window is open and focused, so each opening clears the new-item dot.
+    @Environment(\.appearsActive) private var appearsActive
     // Closes the menu bar window, which is transient like a menu.
     @Environment(\.dismiss) private var dismiss
 
@@ -24,6 +26,9 @@ struct MenuBarContentView: View {
         }
         .frame(width: 480, height: 560)
         .task { await inbox.refresh() }
+        .onChange(of: appearsActive, initial: true) {
+            inbox.isListVisible = appearsActive
+        }
         // Accounts can change in Settings or on another Mac.
         .onChange(of: accountStore.accounts) {
             Task { await inbox.refresh() }
