@@ -6,6 +6,8 @@ struct MenuBarContentView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(InboxStore.self) private var inbox
     @Environment(\.openWindow) private var openWindow
+    // Closes the menu bar window, which is transient like a menu.
+    @Environment(\.dismiss) private var dismiss
 
     // Saved per Mac and applied to every account.
     @AppStorage("grouping") private var grouping: InboxGrouping = .repository
@@ -44,6 +46,7 @@ struct MenuBarContentView: View {
                 Text("Add a GitHub account to see your notifications here.")
             } actions: {
                 Button("Add Account…") {
+                    dismiss()
                     NSApplication.shared.activate()
                     openWindow(id: WindowID.addAccount)
                 }
