@@ -11,6 +11,8 @@ struct InboxToolbar: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    // Closes the menu bar window, which is transient like a menu.
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         // @Bindable turns the environment object into something $-bindings can come from.
@@ -74,7 +76,9 @@ struct InboxToolbar: View {
 
             Menu {
                 Button("Settings…") {
-                    // A menu bar app isn't frontmost, so bring it forward with its window.
+                    // Close the menu bar window first, as other menu bar apps do. A menu bar app
+                    // isn't frontmost, so bring it forward with its window.
+                    dismiss()
                     NSApplication.shared.activate()
                     openSettings()
                 }
@@ -95,6 +99,7 @@ struct InboxToolbar: View {
     }
 
     private func openAddAccount() {
+        dismiss()
         NSApplication.shared.activate()
         openWindow(id: WindowID.addAccount)
     }
