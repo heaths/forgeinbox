@@ -1,0 +1,44 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test
+    # macos-latest is still macOS 26 with Xcode 26, which can't open this Xcode 27 project
+    # or run tests that require macOS 27. Switch once macos-latest moves to macOS 27.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select --switch /Applications/Xcode_27.2.app
+
+      - name: Test GitHubKit
+        working-directory: Packages/GitHubKit
+        run: swift test
+
+      # CI has no signing certificate, so build unsigned; the tests use in-memory stores
+      # and don't need the app's entitlements.
+      - name: Test app
+        run: >
+          xcodebuild test
+          -project ForgeInbox.xcodeproj
+          -scheme ForgeInbox
+          -destination 'platform=macOS'
+          CODE_SIGNING_ALLOWED=NO
