@@ -24,7 +24,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/ForgeInbox.app", "id": "5A40554630BE8EF600C2BCC7", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/Forge Inbox.app", "id": "5A40554630BE8EF600C2BCC7", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/ForgeInboxTests.xctest", "id": "5A40555330BE8EF800C2BCC7", "type": "wrapper.cfbundle", "index": false },
       ],
     },
@@ -33,7 +33,7 @@
     {
       "name": "ForgeInbox",
       "id": "5A40554530BE8EF600C2BCC7",
-      "product": "Products/ForgeInbox.app",
+      "product": "Products/Forge Inbox.app",
       "product-type": "application",
       "build-phases": [
         "compile-sources",
@@ -70,7 +70,8 @@
         "MACOSX_DEPLOYMENT_TARGET": "15.6",
         "MARKETING_VERSION": "0.1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "dev.heaths.ForgeInbox",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_MODULE_NAME": "ForgeInbox",
+        "PRODUCT_NAME": "Forge Inbox",
         "REGISTER_APP_GROUPS": "YES",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
@@ -115,7 +116,7 @@
         "SWIFT_EMIT_LOC_STRINGS": "NO",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
-        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/ForgeInbox.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ForgeInbox",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Forge Inbox.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Forge Inbox",
       },
     },
   ],
