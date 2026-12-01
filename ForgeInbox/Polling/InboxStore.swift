@@ -1,0 +1,187 @@
+import Foundation
+import GitHubKit
+import Observation
+
+/// Every account's current items, plus refresh and mark-read actions for the UI.
+///
+/// Refreshes happen on demand for now; the polling engine will drive ``refresh()`` later.
+@Observable
+final class InboxStore {
+    /// All accounts' items, unsorted. Use ``sections(for:accounts:grouping:sort:filter:)`` to display them.
+    var items: [InboxItem] { itemsByAccount.values.flatMap { $0 } }
+
+    /// Whether a refresh is running.
+    private(set) var isRefreshing = false
+
+    /// The latest problem per account, shown until that account's next successful refresh.
+    private(set) var accountErrors: [Account.ID: String] = [:]
+
+    /// The latest mark-read failure, until dismissed.
+    var lastError: String?
+
+    private var itemsByAccount: [Account.ID: [InboxItem]] = [:]
+    @ObservationIgnored private var adapters: [Account.ID: any ForgeAdapter] = [:]
+    @ObservationIgnored private let accounts: AccountStore
+
+    init(accounts: AccountStore) {
+        self.accounts = accounts
+    }
+
+    // MARK: - Refresh
+
+    /// Fetches every account's items concurrently.
+    func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        syncAdapters()
+
+        // Each child task returns a message instead of the error itself, since arbitrary
+        // errors aren't guaranteed to be Sendable across tasks.
+        await withTaskGroup(of: (Account.ID, Outcome).self) { group in
+            for (id, adapter) in adapters {
+                group.addTask {
+                    do {
+                        return (id, .items(try await adapter.fetch().items))
+                    } catch {
+                        return (id, .failure(error.localizedDescription))
+                    }
+                }
+            }
+            for await (id, outcome) in group {
+                switch outcome {
+                case .items(let items):
+                    itemsByAccount[id] = items
+                    accountErrors[id] = nil
+                case .failure(let message):
+                    accountErrors[id] = message
+                }
+            }
+        }
+    }
+
+    /// Creates adapters for new accounts and drops removed accounts and their items.
+    func syncAdapters() {
+        let current = Dictionary(uniqueKeysWithValues: accounts.accounts.map { ($0.id, $0) })
+
+        for id in adapters.keys where current[id] == nil {
+            adapters[id] = nil
+        }
+        for id in Set(itemsByAccount.keys).union(accountErrors.keys) where current[id] == nil {
+            itemsByAccount[id] = nil
+            accountErrors[id] = nil
+        }
+
+        for account in current.values where adapters[account.id] == nil {
+            if let adapter = makeAdapter(for: account) {
+                adapters[account.id] = adapter
+            } else {
+                accountErrors[account.id] = "\(account.kind.displayName) isn't supported yet."
+            }
+        }
+    }
+
+    private func makeAdapter(for account: Account) -> (any ForgeAdapter)? {
+        let credentials = accounts.credentials
+        let id = account.id
+        switch account.kind {
+        case .github:
+            let refresh = Self.gitHubRefresh(for: account, clientID: AppConfiguration.gitHubClientID)
+            let tokens = GitHubTokenProvider(accountID: id, credentials: credentials, refresh: refresh)
+            return GitHubAdapter(account: account, session: NetworkSessions.api) {
+                try await tokens.token()
+            }
+        case .gitlab, .gitea, .forgejo, .codeberg, .tangled:
+            return nil
+        }
+    }
+
+    /// How to refresh a GitHub account's expiring tokens, or `nil` if it can't.
+    ///
+    /// The OAuth app is registered on github.com only, so Enterprise Server accounts (which
+    /// sign in with personal access tokens that don't expire) get no refresh.
+    /// `nonisolated` so the closure it returns isn't tied to the main actor; the token actor calls it.
+    private nonisolated static func gitHubRefresh(for account: Account, clientID: String) -> GitHubTokenProvider.Refresh? {
+        guard !clientID.isEmpty, account.baseURL == GitHubClient.defaultBaseURL else { return nil }
+        let flow = DeviceFlow(
+            clientID: clientID,
+            webURL: GitHubClient.webURL(forAPIBaseURL: account.baseURL),
+            session: NetworkSessions.api
+        )
+        return { try await flow.refresh($0) }
+    }
+
+    // MARK: - Mark read
+
+    /// Marks one item read, removing it right away and restoring it if the request fails.
+    func markRead(_ item: InboxItem) async {
+        await markRead([item]) { adapter, items in
+            for item in items {
+                try await adapter.markRead(item)
+            }
+        }
+    }
+
+    /// Marks a group header's items read.
+    ///
+    /// Uses one repository- or account-wide call when possible; anything that arrived after
+    /// the last refresh stays unread. With a type filter on, items are marked one at a time so
+    /// hidden items stay unread.
+    func markAllRead(in section: InboxSection, grouping: InboxGrouping, filterIsActive: Bool) async {
+        await markRead(section.items) { adapter, items in
+            guard let first = items.first else { return }
+            let capabilities = adapter.capabilities
+
+            switch (grouping, filterIsActive) {
+            case (.account, false) where capabilities.contains(.markAllRead):
+                try await adapter.markAllRead()
+            case (.repository, false) where capabilities.contains(.markRepositoryRead):
+                try await adapter.markRepositoryRead(fullName: first.repositoryFullName)
+            default:
+                for item in items {
+                    try await adapter.markRead(item)
+                }
+            }
+        }
+    }
+
+    /// Removes items optimistically, runs `operation` per account, and restores an account's
+    /// items if its operation fails.
+    private func markRead(
+        _ items: [InboxItem],
+        operation: @escaping @Sendable (any ForgeAdapter, [InboxItem]) async throws -> Void
+    ) async {
+        let byAccount = Dictionary(grouping: items, by: \.accountID)
+        for (accountID, accountItems) in byAccount {
+            let ids = Set(accountItems.map(\.id))
+            itemsByAccount[accountID]?.removeAll { ids.contains($0.id) }
+        }
+
+        await withTaskGroup(of: (Account.ID, String?).self) { group in
+            for (accountID, accountItems) in byAccount {
+                guard let adapter = adapters[accountID] else { continue }
+                group.addTask {
+                    do {
+                        try await operation(adapter, accountItems)
+                        return (accountID, nil)
+                    } catch {
+                        return (accountID, error.localizedDescription)
+                    }
+                }
+            }
+            for await (accountID, message) in group {
+                guard let message else { continue }
+                // Put back anything a refresh hasn't already brought back.
+                let present = Set(itemsByAccount[accountID, default: []].map(\.id))
+                itemsByAccount[accountID, default: []] += byAccount[accountID, default: []].filter { !present.contains($0.id) }
+                lastError = "Couldn't mark as read: \(message)"
+            }
+        }
+    }
+
+    private enum Outcome: Sendable {
+        case items([InboxItem])
+        case failure(String)
+    }
+}

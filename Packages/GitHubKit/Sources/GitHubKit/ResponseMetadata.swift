@@ -38,6 +38,11 @@ public struct ResponseMetadata: Sendable, Hashable {
     /// The `next` link from the `Link` header, if there are more pages.
     public let nextPageURL: URL?
 
+    /// When the server produced the response, from the `Date` header.
+    ///
+    /// Use it instead of the local clock for values the server compares, such as `last_read_at`.
+    public let date: Date?
+
     /// Reads metadata from a response.
     ///
     /// - Parameters:
@@ -59,6 +64,8 @@ public struct ResponseMetadata: Sendable, Hashable {
         rateLimit = RateLimit(response: response)
         nextPageURL = response.value(forHTTPHeaderField: "Link")
             .flatMap { Self.parseLinks($0)["next"] }
+        date = response.value(forHTTPHeaderField: "Date")
+            .flatMap { Self.httpDateFormatter.date(from: $0) }
     }
 
     /// Parses `Retry-After`, which is either delta-seconds or an HTTP date.

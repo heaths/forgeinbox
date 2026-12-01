@@ -6,7 +6,7 @@ import GitHubKit
 actor GitHubAdapter: ForgeAdapter {
     let account: Account
 
-    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead] }
+    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead, .markRepositoryRead] }
 
     private let client: GitHubClient
     private let token: @Sendable () async throws -> AccessToken
@@ -33,12 +33,17 @@ actor GitHubAdapter: ForgeAdapter {
 
     func fetch() async throws -> FetchResult {
         let token = try await token()
+        let requestedAt = Date.now
 
         // Send validators only while we still hold the threads they describe.
         let response = try await client.notifications(token: token, conditions: snapshot?.conditions ?? .init())
         let pollAfter = Self.longest(response.metadata.pollInterval, response.metadata.retryAfter)
+        // GitHub's own clock, so the mark-read cutoff doesn't depend on this Mac's.
+        let fetchedAt = response.metadata.date ?? requestedAt
 
         guard case .modified(var threads) = response.content else {
+            // A 304 confirms the items are still current as of this response.
+            snapshot?.fetchedAt = fetchedAt
             return FetchResult(items: snapshot?.items ?? [], changed: false, nextPollAfter: pollAfter)
         }
 
@@ -56,7 +61,7 @@ actor GitHubAdapter: ForgeAdapter {
         let items = threads.map { thread in
             Self.makeItem(from: thread, details: detailsCache[thread.id]?.details, accountID: account.id)
         }
-        snapshot = Snapshot(threads: threads, items: items, conditions: response.metadata.conditions)
+        snapshot = Snapshot(threads: threads, items: items, conditions: response.metadata.conditions, fetchedAt: fetchedAt)
         return FetchResult(items: items, changed: true, nextPollAfter: pollAfter)
     }
 
@@ -65,9 +70,24 @@ actor GitHubAdapter: ForgeAdapter {
         snapshot?.remove { $0.id == item.serviceID }
     }
 
-    func markAllRead(upTo date: Date) async throws {
-        try await client.markAllRead(lastReadAt: date, token: token())
-        snapshot?.remove { $0.updatedAt <= date }
+    // The bulk calls take last_read_at: GitHub leaves anything updated after it unread. Using
+    // the time of the last fetch, not the newest item's update time, marks everything shown,
+    // including threads the user marked unread (whose update time is older than that), while
+    // anything that arrived after the fetch stays unread.
+
+    func markAllRead() async throws {
+        guard let cutoff = snapshot?.fetchedAt else { return }
+        try await client.markAllRead(lastReadAt: cutoff, token: token())
+        snapshot?.remove { _ in true }
+    }
+
+    func markRepositoryRead(fullName: String) async throws {
+        guard let cutoff = snapshot?.fetchedAt else { return }
+        // fullName is "owner/repo"; GitHubKit takes the two parts separately.
+        let parts = fullName.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        try await client.markRepositoryRead(owner: parts[0], repo: parts[1], lastReadAt: cutoff, token: token())
+        snapshot?.remove { $0.repository.fullName == fullName }
     }
 
     // MARK: - Details
@@ -185,6 +205,8 @@ private extension GitHubAdapter {
         var threads: [NotificationThread]
         var items: [InboxItem]
         let conditions: ConditionalRequestState
+        /// When GitHub last confirmed these threads were current; the cutoff for bulk mark-read.
+        var fetchedAt: Date
 
         /// Removes matching threads and their items after marking them read.
         ///

@@ -27,6 +27,16 @@ public struct GitHubClient: Sendable {
         self.session = session
     }
 
+    // MARK: - Users
+
+    /// Fetches the user the token belongs to (`GET /user`).
+    ///
+    /// Use it after sign-in to learn the account's login and ID.
+    public func authenticatedUser(token: AccessToken) async throws -> User {
+        let response: Response<User> = try await send(request(url(for: "user"), token: token))
+        return try response.requireContent()
+    }
+
     // MARK: - Notifications
 
     /// Lists the user's notification threads (`GET /notifications`).
@@ -100,6 +110,19 @@ public struct GitHubClient: Sendable {
     }
 
     // MARK: - Requests
+
+    /// The web root that matches an API root: `api.github.com` → `github.com`,
+    /// `<host>/api/v3` → `<host>`. Use it for ``DeviceFlow``.
+    public static func webURL(forAPIBaseURL apiURL: URL) -> URL {
+        guard var components = URLComponents(url: apiURL, resolvingAgainstBaseURL: false) else { return apiURL }
+        if let host = components.host, host.hasPrefix("api.") {
+            components.host = String(host.dropFirst("api.".count))
+        }
+        if components.path.hasSuffix("/api/v3") || components.path.hasSuffix("/api/v3/") {
+            components.path = ""
+        }
+        return components.url ?? apiURL
+    }
 
     private func url(for path: String) -> URL {
         baseURL.appending(path: path)

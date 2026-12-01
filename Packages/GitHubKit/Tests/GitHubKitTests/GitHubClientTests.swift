@@ -13,6 +13,7 @@ struct GitHubClientTests {
             #expect(request.value(forHTTPHeaderField: "If-Modified-Since") == nil)
 
             return (.stub(request, headers: [
+                "Date": "Thu, 27 Nov 2026 12:05:00 GMT",
                 "Last-Modified": "Thu, 27 Nov 2026 12:00:00 GMT",
                 "X-Poll-Interval": "60",
                 "x-ratelimit-limit": "5000",
@@ -38,6 +39,7 @@ struct GitHubClientTests {
         #expect(metadata.pollInterval == .seconds(60))
         #expect(metadata.rateLimit?.remaining == 4999)
         #expect(metadata.nextPageURL?.query == "page=2")
+        #expect(metadata.date == (try Date("2026-11-27T12:05:00Z", strategy: .iso8601)))
     }
 
     @Test func returnsNotModifiedAndKeepsValidators() async throws {
@@ -98,6 +100,27 @@ struct GitHubClientTests {
         #expect(!details.isOpen)
         #expect(details.stateReason == .completed)
         #expect(details.user?.login == "monalisa")
+    }
+
+    @Test func fetchesAuthenticatedUser() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            #expect(request.url?.path == "/user")
+            return (.stub(request), Data(#"{"id":2,"login":"monalisa","avatar_url":"https://avatars.githubusercontent.com/u/2"}"#.utf8))
+        }
+
+        let user = try await GitHubClient(session: session).authenticatedUser(token: token)
+
+        #expect(user.id == 2)
+        #expect(user.login == "monalisa")
+    }
+
+    @Test(arguments: [
+        ("https://api.github.com", "https://github.com"),
+        ("https://ghe.example.com/api/v3", "https://ghe.example.com"),
+    ])
+    func derivesWebURLFromAPIBaseURL(api: String, web: String) throws {
+        let url = try #require(URL(string: api))
+        #expect(GitHubClient.webURL(forAPIBaseURL: url).absoluteString == web)
     }
 
     @Test(arguments: [

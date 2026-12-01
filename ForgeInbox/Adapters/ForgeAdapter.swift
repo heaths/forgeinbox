@@ -9,8 +9,8 @@ nonisolated protocol ForgeAdapter: Actor {
     /// The account this adapter serves.
     var account: Account { get }
 
-    /// Optional operations this adapter supports.
-    var capabilities: AdapterCapabilities { get }
+    /// Optional operations this adapter supports. Constant, so callers needn't await it.
+    nonisolated var capabilities: AdapterCapabilities { get }
 
     /// Fetches the account's current unread items.
     func fetch() async throws -> FetchResult
@@ -18,8 +18,13 @@ nonisolated protocol ForgeAdapter: Actor {
     /// Marks one item read.
     func markRead(_ item: InboxItem) async throws
 
-    /// Marks every item updated at or before `date` read.
-    func markAllRead(upTo date: Date) async throws
+    /// Marks every item from the last fetch read. Items that changed since stay unread.
+    func markAllRead() async throws
+
+    /// Marks one repository's items from the last fetch read. Items that changed since stay unread.
+    ///
+    /// Only called when ``capabilities`` contains ``AdapterCapabilities/markRepositoryRead``.
+    func markRepositoryRead(fullName: String) async throws
 }
 
 /// Optional operations an adapter supports.
