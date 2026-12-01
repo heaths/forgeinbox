@@ -12,6 +12,6 @@
   </g>
   <path d="M406.4 298.6L791.4 683.6" stroke="#000" stroke-width="86" stroke-linecap="round"/>
   <g transform="translate(406.42 298.57) rotate(-45)"><path d="M-200.0 -67.5 L32.0 -67.5 L200.0 -13.5 L200.0 13.5 L32.0 67.5 L-200.0 67.5 Z" fill="#000" stroke="#000" stroke-width="44" stroke-linejoin="round"/></g>
-  <!-- unread preview only (the app draws this in code with the accent color):
-  <circle cx="824" cy="215" r="112" fill="#0A84FF"/> -->
+  <!-- unread preview only (the app draws this in code: label-colored ring, accent-colored dot):
+  <circle cx="764" cy="260" r="160" fill="#000"/><circle cx="764" cy="260" r="114" fill="#0A84FF"/> -->
 </svg>

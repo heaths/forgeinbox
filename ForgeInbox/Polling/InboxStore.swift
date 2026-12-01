@@ -22,9 +22,56 @@ final class InboxStore {
     private var itemsByAccount: [Account.ID: [InboxItem]] = [:]
     @ObservationIgnored private var adapters: [Account.ID: any ForgeAdapter] = [:]
     @ObservationIgnored private let accounts: AccountStore
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private var clearNewItemsTask: Task<Void, Never>?
 
-    init(accounts: AccountStore) {
+    /// Creates a store for `accounts`' items.
+    /// - Parameters:
+    ///   - defaults: Where settings, such as ``dotDelayKey``, are read.
+    ///   - session: The session forge API requests use; tests pass one that serves canned responses.
+    init(accounts: AccountStore, defaults: UserDefaults = .standard, session: URLSession = NetworkSessions.api) {
         self.accounts = accounts
+        self.defaults = defaults
+        self.session = session
+    }
+
+    // MARK: - New items
+
+    /// Whether a refresh added items to the list that it hasn't shown yet. Drives the menu bar dot.
+    ///
+    /// Only additions count, by item ID: removed items don't, and neither does new activity on
+    /// an item already in the list. The first refresh after launch adds everything.
+    private(set) var hasNewItems = false
+
+    /// Whether the inbox list is on screen. While it is, new items are cleared shortly after they arrive.
+    var isListVisible = false {
+        didSet { if isListVisible { clearNewItemsAfterDelay() } }
+    }
+
+    /// The `UserDefaults` key for how many seconds (1–10) the dot stays after the list shows new items.
+    static let dotDelayKey = "newItemsDotDelay"
+
+    /// The default for ``dotDelayKey``, in seconds.
+    static let defaultDotDelay: Double = 3
+
+    /// Clears ``hasNewItems`` after the delay set in General settings, so the dot lingers briefly
+    /// to show something new arrived.
+    private func clearNewItemsAfterDelay() {
+        guard hasNewItems else { return }
+        let seconds = defaults.object(forKey: Self.dotDelayKey) as? Double ?? Self.defaultDotDelay
+
+        clearNewItemsTask?.cancel()
+        clearNewItemsTask = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            hasNewItems = false
+        }
+    }
+
+    /// Waits for a delayed clear of ``hasNewItems`` to finish, so tests needn't guess how long to sleep.
+    func pendingClearCompleted() async {
+        await clearNewItemsTask?.value
     }
 
     // MARK: - Refresh
@@ -36,6 +83,7 @@ final class InboxStore {
         defer { isRefreshing = false }
 
         syncAdapters()
+        let previousIDs = Set(items.map(\.id))
 
         // Each child task returns a message instead of the error itself, since arbitrary
         // errors aren't guaranteed to be Sendable across tasks.
@@ -57,6 +105,16 @@ final class InboxStore {
                 case .failure(let message):
                     accountErrors[id] = message
                 }
+            }
+        }
+
+        if items.contains(where: { !previousIDs.contains($0.id) }) {
+            hasNewItems = true
+            // A clear still pending from an earlier view mustn't hide these items, such as
+            // after the list closed.
+            clearNewItemsTask?.cancel()
+            if isListVisible {
+                clearNewItemsAfterDelay()
             }
         }
     }
@@ -87,9 +145,9 @@ final class InboxStore {
         let id = account.id
         switch account.kind {
         case .github:
-            let refresh = Self.gitHubRefresh(for: account, clientID: AppConfiguration.gitHubClientID)
+            let refresh = Self.gitHubRefresh(for: account, clientID: AppConfiguration.gitHubClientID, session: session)
             let tokens = GitHubTokenProvider(accountID: id, credentials: credentials, refresh: refresh)
-            return GitHubAdapter(account: account, session: NetworkSessions.api) {
+            return GitHubAdapter(account: account, session: session) {
                 try await tokens.token()
             }
         case .gitlab, .gitea, .forgejo, .codeberg, .tangled:
@@ -102,12 +160,12 @@ final class InboxStore {
     /// The OAuth app is registered on github.com only, so Enterprise Server accounts (which
     /// sign in with personal access tokens that don't expire) get no refresh.
     /// `nonisolated` so the closure it returns isn't tied to the main actor; the token actor calls it.
-    private nonisolated static func gitHubRefresh(for account: Account, clientID: String) -> GitHubTokenProvider.Refresh? {
+    private nonisolated static func gitHubRefresh(for account: Account, clientID: String, session: URLSession) -> GitHubTokenProvider.Refresh? {
         guard !clientID.isEmpty, account.baseURL == GitHubClient.defaultBaseURL else { return nil }
         let flow = DeviceFlow(
             clientID: clientID,
             webURL: GitHubClient.webURL(forAPIBaseURL: account.baseURL),
-            session: NetworkSessions.api
+            session: session
         )
         return { try await flow.refresh($0) }
     }

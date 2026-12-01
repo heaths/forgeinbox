@@ -20,6 +20,7 @@ struct SettingsView: View {
 
 private struct GeneralSettingsView: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
+    @AppStorage(InboxStore.dotDelayKey) private var dotDelay = InboxStore.defaultDotDelay
 
     var body: some View {
         @Bindable var launchAtLogin = launchAtLogin
@@ -33,9 +34,37 @@ private struct GeneralSettingsView: View {
                         .foregroundStyle(.red)
                 }
             }
+
+            Section {
+                LabeledContent("Hide new item dot") {
+                    HStack {
+                        // No 0: the dot should always flash when items arrive while the inbox is open.
+                        Slider(value: $dotDelay, in: 1...10, step: 1) {
+                            Text("Hide new item dot")
+                        } minimumValueLabel: {
+                            Text("1s")
+                        } maximumValueLabel: {
+                            Text("10s")
+                        }
+                        .labelsHidden()
+                        Text(dotDelayDescription)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 70, alignment: .trailing)
+                    }
+                }
+            } footer: {
+                Text("How long the menu bar dot stays after the inbox shows new items.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 140)
+        .frame(width: 480, height: 190)
+    }
+
+    private var dotDelayDescription: String {
+        String(localized: "After \(Int(dotDelay))s")
     }
 }
 
