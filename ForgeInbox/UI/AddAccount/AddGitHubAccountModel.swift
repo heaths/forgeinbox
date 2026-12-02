@@ -25,22 +25,37 @@ final class AddGitHubAccountModel {
         case finished(Account)
     }
 
-    var host: Host = .dotcom
+    /// The server to sign in to; changing it resets ``method`` to that host's default.
+    var host: Host = .dotcom {
+        didSet { method = defaultMethod }
+    }
     var enterpriseHost = ""
-    var method: Method = AppConfiguration.gitHubClientID.isEmpty ? .personalAccessToken : .browser
+    var method: Method
     var personalAccessToken = ""
 
     private(set) var phase: Phase = .editing
     private(set) var errorMessage: String?
 
-    /// Whether browser sign-in is available, which needs a registered OAuth app.
-    var isBrowserSignInAvailable: Bool { !AppConfiguration.gitHubClientID.isEmpty }
+    /// Whether browser sign-in is available, which needs an OAuth app registered on the chosen host.
+    ///
+    /// The OAuth app is registered on github.com only, so Enterprise Server needs a token.
+    var isBrowserSignInAvailable: Bool { host == .dotcom && !clientID.isEmpty }
 
     @ObservationIgnored private let accounts: AccountStore
+    @ObservationIgnored private let clientID: String
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(accounts: AccountStore) {
+    /// - Parameter clientID: The GitHub OAuth app's client ID, or empty to offer only tokens.
+    init(accounts: AccountStore, clientID: String = AppConfiguration.gitHubClientID) {
         self.accounts = accounts
+        self.clientID = clientID
+        // Starts on GitHub.com, the only host with browser sign-in.
+        method = clientID.isEmpty ? .personalAccessToken : .browser
+    }
+
+    /// Browser sign-in when it's available, otherwise a personal access token.
+    private var defaultMethod: Method {
+        isBrowserSignInAvailable ? .browser : .personalAccessToken
     }
 
     /// The API root for the chosen host, or `nil` if the Enterprise host isn't valid yet.
@@ -101,8 +116,7 @@ final class AddGitHubAccountModel {
     // MARK: - Steps
 
     private func signInWithBrowser(apiBaseURL: URL) async throws -> AccessToken {
-        let clientID = AppConfiguration.gitHubClientID
-        guard !clientID.isEmpty else { throw CancellationError() }
+        guard isBrowserSignInAvailable else { throw CancellationError() }
         let flow = DeviceFlow(
             clientID: clientID,
             webURL: GitHubClient.webURL(forAPIBaseURL: apiBaseURL),
