@@ -12,7 +12,7 @@ struct StateIconView: View {
             .scaledToFit()
             .frame(width: size, height: size)
             .foregroundStyle(color)
-            .accessibilityLabel([state.adjective, kind.singularName].compactMap { $0 }.joined(separator: " ").capitalizedFirst)
+            .accessibilityLabel(state.label(for: kind))
     }
 
     private var image: Image {
@@ -37,11 +37,6 @@ struct StateIconView: View {
         case (_, .unknown): .secondary
         }
     }
-}
-
-private extension String {
-    /// Uppercases only the first character, so "pull request" stays lowercase after it.
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 #Preview {

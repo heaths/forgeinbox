@@ -54,9 +54,9 @@ private struct GeneralSettingsView: View {
                         Slider(value: $dotDelay, in: 1...10, step: 1) {
                             Text("Hide new item dot")
                         } minimumValueLabel: {
-                            Text("1s")
+                            Text(Self.secondsDescription(1))
                         } maximumValueLabel: {
-                            Text("10s")
+                            Text(Self.secondsDescription(10))
                         }
                         .frame(width: controlWidth)
                         .labelsHidden()
@@ -111,12 +111,18 @@ private struct GeneralSettingsView: View {
         switch interval {
         case .seconds(60): String(localized: "Every minute")
         case .seconds(60 * 60): String(localized: "Every hour")
-        default: String(localized: "Every \(interval.formatted(.units(allowed: [.hours, .minutes], width: .wide)))")
+        default: String(localized: "Every \(interval.formatted(.units(allowed: [.hours, .minutes], width: .wide)))",
+                        comment: "Check interval; the argument is a formatted duration, e.g. \"Every 15 minutes\".")
         }
     }
 
     private var dotDelayDescription: String {
-        String(localized: "After \(Int(dotDelay))s")
+        String(localized: "After \(Self.secondsDescription(dotDelay))", comment: "Hide new item dot delay; the argument is a short duration, e.g. \"After 5s\".")
+    }
+
+    /// A short, localized duration such as "5s"; the formatter handles units and plurals.
+    private static func secondsDescription(_ seconds: Double) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.seconds], width: .narrow))
     }
 }
 

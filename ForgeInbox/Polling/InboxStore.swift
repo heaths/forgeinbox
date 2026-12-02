@@ -149,7 +149,8 @@ final class InboxStore {
             if let adapter = makeAdapter(for: account) {
                 adapters[account.id] = adapter
             } else {
-                accountErrors[account.id] = "\(account.kind.displayName) isn't supported yet."
+                accountErrors[account.id] = String(localized: "\(account.kind.displayName) isn't supported yet.",
+                                                    comment: "Account error; the argument is a service name, e.g. \"GitLab isn't supported yet.\"")
             }
         }
     }
@@ -231,7 +232,7 @@ final class InboxStore {
                 // Put back anything a refresh hasn't already brought back.
                 let present = Set(itemsByAccount[accountID, default: []].map(\.id))
                 itemsByAccount[accountID, default: []] += byAccount[accountID, default: []].filter { !present.contains($0.id) }
-                lastError = "Couldn't mark as read: \(message)"
+                lastError = String(localized: "Couldn't mark as read: \(message)", comment: "Inbox error; the argument is the underlying error message.")
             }
         }
     }

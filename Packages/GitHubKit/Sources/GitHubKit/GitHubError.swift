@@ -22,13 +22,16 @@ extension GitHubError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            "GitHub returned an unexpected response."
+            String(localized: "GitHub returned an unexpected response.", bundle: .module)
         case .unauthorized:
-            "The GitHub token is invalid or was revoked."
+            String(localized: "The GitHub token is invalid or was revoked.", bundle: .module)
         case .rateLimited:
-            "GitHub's rate limit was reached. Try again later."
+            String(localized: "GitHub's rate limit was reached. Try again later.", bundle: .module)
         case .unexpectedStatus(let metadata, let message):
-            message.map { "GitHub returned \(metadata.statusCode): \($0)" } ?? "GitHub returned status \(metadata.statusCode)."
+            message.map {
+                String(localized: "GitHub returned \(metadata.statusCode): \($0)", bundle: .module,
+                       comment: "An HTTP status code and GitHub's error message, e.g. \"GitHub returned 422: Validation Failed\".")
+            } ?? String(localized: "GitHub returned status \(metadata.statusCode).", bundle: .module, comment: "The argument is an HTTP status code.")
         case .deviceFlow(let error):
             error.errorDescription
         }
@@ -62,13 +65,13 @@ public enum DeviceFlowError: String, Error, Sendable {
 extension DeviceFlowError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .expiredToken: "The code expired. Start sign-in again."
-        case .accessDenied: "Authorization was declined on GitHub."
-        case .deviceFlowDisabled: "Device flow isn't enabled for this OAuth app."
-        case .incorrectClientCredentials: "The OAuth app's client ID is wrong."
-        case .incorrectDeviceCode: "The device code is wrong. Start sign-in again."
-        case .unsupportedGrantType: "Sign-in failed because of an unsupported grant type."
-        case .unknown: "Sign-in failed for an unknown reason."
+        case .expiredToken: String(localized: "The code expired. Start sign-in again.", bundle: .module)
+        case .accessDenied: String(localized: "Authorization was declined on GitHub.", bundle: .module)
+        case .deviceFlowDisabled: String(localized: "Device flow isn't enabled for this OAuth app.", bundle: .module)
+        case .incorrectClientCredentials: String(localized: "The OAuth app's client ID is wrong.", bundle: .module)
+        case .incorrectDeviceCode: String(localized: "The device code is wrong. Start sign-in again.", bundle: .module)
+        case .unsupportedGrantType: String(localized: "Sign-in failed because of an unsupported grant type.", bundle: .module)
+        case .unknown: String(localized: "Sign-in failed for an unknown reason.", bundle: .module)
         }
     }
 }

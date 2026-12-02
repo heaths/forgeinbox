@@ -40,6 +40,14 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device
 - New forge: `InboxStore.makeAdapter` passes the store's `session` to the Kit client; add a `Fake<Forge>` beside `FakeGitHub`.
 - Brand rules per plan (e.g. never GitHub logo as app icon; GitLab: no logo, "GitLab™" + notice).
 
+## Localization
+- String Catalogs: `ForgeInbox/Localizable.xcstrings`, `Packages/GitHubKit/Sources/GitHubKit/Resources/Localizable.xcstrings`. Xcode extracts strings on build; don't hand-edit keys.
+- Default: literals in SwiftUI APIs (`Text("Refresh")`, `Button("Open")`, `.help(...)`) are keys already. Pass a `LocalizedStringKey` param (not `String`) through custom helpers taking literals.
+- Non-view strings shown to users (titles, labels, error messages): `String(localized: "...")`; in Kits add `bundle: .module`. Logs stay plain strings.
+- Non-localized: `Text(verbatim:)` for user data, names, brands (GitHub, GitLab™) and code-like text.
+- Add `comment:` only for ambiguous words ("None", "Type") or interpolations, with an example (`"Every \(d)"`, e.g. "Every 15 minutes"). The same key with different meanings can't be told apart; reword one.
+- Plurals: prefer formatters (`Duration`/`Date`/`.formatted`). For counts write `Text("\(count) items")` and add Vary by Plural in the catalog. Never branch on `count == 1` in code.
+
 ## Code style
 - Doc comments (`///`) on all public/internal API types and members: concise, one summary sentence; `- Parameters:`/`- Returns:`/`- Throws:` only when non-obvious. DocC symbol links ``Type/member``.
 - `//` comments only for non-obvious code (why, not what); one or two lines.
