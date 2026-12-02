@@ -68,7 +68,7 @@ struct MenuBarContentView: View {
                                        description: Text("There are no unread items."))
             }
         } else {
-            InboxListView(sections: grouped, accounts: accounts, grouping: grouping, filterIsActive: filter.isActive)
+            InboxListView(sections: grouped, accounts: accounts, grouping: grouping, sort: sort, filterIsActive: filter.isActive)
         }
     }
 
@@ -109,6 +109,7 @@ private struct InboxListView: View {
     let sections: [InboxSection]
     let accounts: [Account.ID: Account]
     let grouping: InboxGrouping
+    let sort: InboxSort
     let filterIsActive: Bool
 
     @Environment(InboxStore.self) private var inbox
@@ -140,7 +141,8 @@ private struct InboxListView: View {
                             InboxRow(
                                 item: item,
                                 account: accounts[item.accountID],
-                                showsAccount: grouping != .account
+                                showsAccount: grouping != .account,
+                                sort: sort
                             ) {
                                 Task { await inbox.markRead(item) }
                             }
@@ -183,6 +185,7 @@ private struct InboxListView: View {
         sections: sections(for: items, accounts: [account.id: account]),
         accounts: [account.id: account],
         grouping: .repository,
+        sort: .updatedDescending,
         filterIsActive: false
     )
     .environment(InboxStore(accounts: accounts))

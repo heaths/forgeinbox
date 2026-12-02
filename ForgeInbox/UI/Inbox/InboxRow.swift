@@ -9,6 +9,8 @@ struct InboxRow: View {
     let account: Account?
     /// Whether to show the service and account, which are redundant when grouped by account.
     let showsAccount: Bool
+    /// The list's sort, which picks the date the row shows.
+    var sort: InboxSort = .updatedDescending
     let onMarkRead: () -> Void
 
     @Environment(\.openURL) private var openURL
@@ -95,10 +97,20 @@ struct InboxRow: View {
         // Join only the parts that exist, so there are no stray separators.
         let parts = [showsAccount ? account?.login : nil, item.reason?.label].compactMap { $0 }
         let prefix = parts.isEmpty ? "" : parts.joined(separator: " · ") + " · "
-        return Text("\(prefix)\(item.updatedAt, format: .relative(presentation: .named))")
+        return (Text(verbatim: prefix) + dateText)
             .font(.caption)
             .foregroundStyle(.tertiary)
             .lineLimit(1)
+    }
+
+    /// The date the list is sorted by, labeled. Items without a created date show when they were modified.
+    private var dateText: Text {
+        if sort == .createdDescending, let createdAt = item.createdAt {
+            return Text("created \(createdAt, format: .relative(presentation: .named))",
+                        comment: "Inbox row: when the item was created, e.g. \"created 3 days ago\".")
+        }
+        return Text("modified \(item.updatedAt, format: .relative(presentation: .named))",
+                    comment: "Inbox row: when the item was last modified, e.g. \"modified 5 minutes ago\".")
     }
 
     private var avatars: some View {
