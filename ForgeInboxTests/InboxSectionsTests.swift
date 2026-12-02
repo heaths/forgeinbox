@@ -65,6 +65,41 @@ struct InboxSectionsTests {
         #expect(result.map(\.header) == [.type(.pullRequest)])
     }
 
+    @Test func sortsByUpdatedByDefault() {
+        let items = [
+            item("1", account: alice, repo: "o/a", minutesAgo: 5, createdMinutesAgo: 10),
+            item("2", account: alice, repo: "o/a", minutesAgo: 1, createdMinutesAgo: 60),
+        ]
+
+        let result = sections(for: items, accounts: accounts, grouping: .none)
+
+        #expect(result[0].items.map(\.serviceID) == ["2", "1"])
+    }
+
+    @Test func sortsByCreatedFallingBackToUpdated() {
+        let items = [
+            item("1", account: alice, repo: "o/a", minutesAgo: 5, createdMinutesAgo: 10),
+            item("2", account: alice, repo: "o/a", minutesAgo: 1, createdMinutesAgo: 60),
+            // No created date (like a release), so it sorts by its updated date.
+            item("3", account: alice, repo: "o/a", kind: .release, minutesAgo: 30),
+        ]
+
+        let result = sections(for: items, accounts: accounts, grouping: .none, sort: .createdDescending)
+
+        #expect(result[0].items.map(\.serviceID) == ["1", "3", "2"])
+    }
+
+    @Test func ordersGroupsByCreatedWhenSortedByCreated() {
+        let items = [
+            item("1", account: alice, repo: "o/a", minutesAgo: 1, createdMinutesAgo: 60),
+            item("2", account: alice, repo: "o/b", minutesAgo: 5, createdMinutesAgo: 10),
+        ]
+
+        let result = sections(for: items, accounts: accounts, grouping: .repository, sort: .createdDescending)
+
+        #expect(result.map(\.id) == ["github.com/o/b", "github.com/o/a"])
+    }
+
     @Test func noItemsMeansNoSections() {
         #expect(sections(for: [], accounts: accounts, grouping: .none).isEmpty)
     }
@@ -78,11 +113,13 @@ struct InboxSectionsTests {
 
     // MARK: - Helpers
 
-    func item(_ id: String, account: Account, repo: String, host: String = "github.com", kind: ItemKind = .issue, minutesAgo: Double) -> InboxItem {
+    func item(_ id: String, account: Account, repo: String, host: String = "github.com", kind: ItemKind = .issue, minutesAgo: Double,
+              createdMinutesAgo: Double? = nil) -> InboxItem {
         InboxItem(
             accountID: account.id, serviceID: id, repositoryHost: host, repositoryFullName: repo,
             number: 1, title: "Item \(id)", kind: kind, state: .open, reason: nil, avatarURLs: [],
-            updatedAt: Date(timeIntervalSinceReferenceDate: 1_000_000 - minutesAgo * 60), createdAt: nil,
+            updatedAt: Date(timeIntervalSinceReferenceDate: 1_000_000 - minutesAgo * 60),
+            createdAt: createdMinutesAgo.map { Date(timeIntervalSinceReferenceDate: 1_000_000 - $0 * 60) },
             webURL: URL(string: "https://\(host)/\(repo)")!, unread: true
         )
     }

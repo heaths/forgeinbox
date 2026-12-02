@@ -22,14 +22,27 @@ nonisolated enum InboxGrouping: String, CaseIterable, Identifiable, Sendable {
 
 /// How the inbox sorts items.
 nonisolated enum InboxSort: String, CaseIterable, Identifiable, Sendable {
+    // Declaration order is menu order. Raw values are saved, so don't rename them.
+    case createdDescending
     case updatedDescending
 
     var id: Self { self }
 
     /// The menu title.
-    var title: String {
+    var title: LocalizedStringResource {
         switch self {
-        case .updatedDescending: "Last Updated"
+        case .createdDescending: LocalizedStringResource("Date Created", comment: "Sort menu item: newest created first.")
+        case .updatedDescending: LocalizedStringResource("Last Modified", comment: "Sort menu item: most recently modified first.")
+        }
+    }
+
+    /// The date this sort orders an item by.
+    ///
+    /// Items without a created date, such as releases, use their updated date.
+    func date(for item: InboxItem) -> Date {
+        switch self {
+        case .updatedDescending: item.updatedAt
+        case .createdDescending: item.createdAt ?? item.updatedAt
         }
     }
 }
@@ -79,7 +92,7 @@ nonisolated enum InboxSectionHeader: Hashable, Sendable {
 /// Filters, sorts and groups items for display.
 ///
 /// A pure function, so new groupings or sorts only add cases here and stay easy to test.
-/// Groups are ordered by their newest item.
+/// Groups are ordered by their newest item by the sort's date.
 nonisolated func sections(
     for items: [InboxItem],
     accounts: [Account.ID: Account],
@@ -128,9 +141,6 @@ private nonisolated func groupKey(for item: InboxItem, grouping: InboxGrouping) 
 }
 
 private nonisolated func comparator(for sort: InboxSort) -> (InboxItem, InboxItem) -> Bool {
-    switch sort {
-    case .updatedDescending:
-        // Break ties by ID so the order is stable between refreshes.
-        { ($0.updatedAt, $0.id) > ($1.updatedAt, $1.id) }
-    }
+    // Break ties by ID so the order is stable between refreshes.
+    { (sort.date(for: $0), $0.id) > (sort.date(for: $1), $1.id) }
 }
