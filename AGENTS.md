@@ -12,10 +12,10 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device
 - `ForgeInbox/App/` entry point, MenuBarExtra, DI wiring.
 - `ForgeInbox/Models/` InboxItem, Account, ForgeKind, ItemKind/State/Reason.
 - `ForgeInbox/Adapters/` ForgeAdapter protocol (actor per account; holds items+validators together in memory) + one adapter per Kit.
-- `ForgeInbox/Polling/` InboxStore (items per account, refresh, optimistic mark-read); PollEngine later.
+- `ForgeInbox/Polling/` InboxStore (items per account, refresh, optimistic mark-read), PollEngine (per-account due times; scheduler is only a tick source), IntervalPolicy (pure wait math).
 - `ForgeInbox/Presentation/` `sections(for:accounts:grouping:sort:filter:)` pure func + InboxGrouping/Sort/Filter.
 - `ForgeInbox/UI/` `MenuBarContentView`, `Inbox/` (rows, headers, toolbar), `Components/` (ServiceIcon, StateIconView, AvatarView, MenuBarLabel: accent dot for new items), `AddAccount/`, `Settings/`.
-- `ForgeInbox/Services/<Area>/` Accounts (AccountStore), Credentials (Keychain), State (SyncedSettingsStore), Networking (api + images sessions), LaunchAtLogin; later Scheduling, Conditions, Notifications. Platform imports only here, behind `#if os(...)`.
+- `ForgeInbox/Services/<Area>/` Accounts (AccountStore), Credentials (Keychain), State (SyncedSettingsStore), Networking (api + images sessions), LaunchAtLogin, Scheduling (PollScheduler + NSBackgroundActivityScheduler), Conditions (PollConditionsProvider + Mac power/network/sleep signals); later Notifications. Platform imports only here, behind `#if os(...)`.
 - `ForgeInbox/App/AppConfiguration.swift` GitHub OAuth client ID (nil = token sign-in only), window IDs.
 - `Design/Icons/` source SVGs from plan Branding (not bundled). `IconComposer/` = layer SVGs used by `ForgeInbox/AppIcon.icon` (Icon Composer bundle; the app icon, no appiconset). Asset catalog: MenuBarIcon (18pt template), StateIcons/* (template, currentColor→#000), ServiceIcons/GitHubMark (official Invertocat, black light / white dark; never modify or tint).
 - `Packages/<Forge>Kit/` standalone API clients (GitHubKit done; GitLabKit, GiteaKit, TangledKit later). Shape: Package.swift (macOS 14, iOS 17, tools 6.0), `Sources/<Kit>/`, `Tests/<Kit>Tests/` + `Fixtures/*.json`.
@@ -35,6 +35,8 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device
 - Account list: iCloud KVS (`NSUbiquitousKeyValueStore`) + UserDefaults mirror via `SyncedSettingsStore`. No SwiftData yet. Per-machine poll state stays local.
 - Tests/previews inject in-memory `SyncedSettingsStore`/`CredentialStore`; never touch iCloud or Keychain.
 - Store tests run real adapters on stubbed HTTP: `InboxStore(accounts:defaults:session:)` with a `Fake<Forge>` (`FakeGitHub` in `InboxStoreTests`) wrapping `ForgeInboxTests/Support/StubURLProtocol` (copy of the Kit's; Kit test targets aren't importable). Fakes are `nonisolated` `Sendable` structs: `let session` built in `init`, state in an `OSAllocatedUnfairLock` the handler captures (no `lazy`/`var` stored props). They serve list endpoints from that state; other paths 404. Use `UserDefaults(suiteName: UUID)`; await timers via hooks (e.g. `pendingClearCompleted()`), never sleep.
+- Engine tests drive `PollEngine` with `ManualScheduler` (`fire()`), `TestClock` (`advance(by:)`) and `apply(_:)` for conditions (`PollEngineTests`); never wait on real timers.
+- Adapter errors conform to `RetryAfterProviding` so the engine honors Retry-After / rate-limit resets.
 - New forge: `InboxStore.makeAdapter` passes the store's `session` to the Kit client; add a `Fake<Forge>` beside `FakeGitHub`.
 - Brand rules per plan (e.g. never GitHub logo as app icon; GitLab: no logo, "GitLab™" + notice).
 

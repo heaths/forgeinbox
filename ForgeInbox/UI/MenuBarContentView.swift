@@ -5,6 +5,7 @@ import SwiftUI
 struct MenuBarContentView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(InboxStore.self) private var inbox
+    @Environment(PollEngine.self) private var pollEngine
     @Environment(\.openWindow) private var openWindow
     // True while the menu bar window is open and focused, so each opening clears the new-item dot.
     @Environment(\.appearsActive) private var appearsActive
@@ -25,13 +26,13 @@ struct MenuBarContentView: View {
             InboxToolbar(grouping: $grouping, sort: $sort, filter: $filter)
         }
         .frame(width: 480, height: 560)
-        .task { await inbox.refresh() }
+        .task { await pollEngine.poll(.inboxOpened) }
         .onChange(of: appearsActive, initial: true) {
             inbox.isListVisible = appearsActive
         }
         // Accounts can change in Settings or on another Mac.
         .onChange(of: accountStore.accounts) {
-            Task { await inbox.refresh() }
+            Task { await pollEngine.poll(.accountsChanged) }
         }
     }
 
@@ -156,9 +157,11 @@ private struct InboxListView: View {
 
 #Preview("Empty") {
     let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
+    let inbox = InboxStore(accounts: accounts)
     MenuBarContentView()
         .environment(accounts)
-        .environment(InboxStore(accounts: accounts))
+        .environment(inbox)
+        .environment(PollEngine.preview(inbox: inbox))
         .environment(LaunchAtLogin())
 }
 
