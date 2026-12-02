@@ -4,7 +4,7 @@ import Observation
 
 /// Every account's current items, plus refresh and mark-read actions for the UI.
 ///
-/// Refreshes happen on demand for now; the polling engine will drive ``refresh()`` later.
+/// ``PollEngine`` decides when each account refreshes; the store only fetches and holds items.
 @Observable
 final class InboxStore {
     /// All accounts' items, unsorted. Use ``sections(for:accounts:grouping:sort:filter:)`` to display them.
@@ -76,34 +76,41 @@ final class InboxStore {
 
     // MARK: - Refresh
 
-    /// Fetches every account's items concurrently.
-    func refresh() async {
-        guard !isRefreshing else { return }
+    /// Fetches accounts' items concurrently.
+    ///
+    /// - Parameter ids: The accounts to fetch, or `nil` for all of them.
+    /// - Returns: What happened per account fetched; empty if a refresh was already running.
+    @discardableResult
+    func refresh(only ids: Set<Account.ID>? = nil) async -> [Account.ID: RefreshOutcome] {
+        guard !isRefreshing else { return [:] }
         isRefreshing = true
         defer { isRefreshing = false }
 
         syncAdapters()
         let previousIDs = Set(items.map(\.id))
+        var outcomes: [Account.ID: RefreshOutcome] = [:]
 
         // Each child task returns a message instead of the error itself, since arbitrary
         // errors aren't guaranteed to be Sendable across tasks.
         await withTaskGroup(of: (Account.ID, Outcome).self) { group in
-            for (id, adapter) in adapters {
+            for (id, adapter) in adapters where ids?.contains(id) ?? true {
                 group.addTask {
                     do {
-                        return (id, .items(try await adapter.fetch().items))
+                        return (id, .fetched(try await adapter.fetch()))
                     } catch {
-                        return (id, .failure(error.localizedDescription))
+                        return (id, .failure(error.localizedDescription, retryAfter: (error as? RetryAfterProviding)?.retryAfter))
                     }
                 }
             }
             for await (id, outcome) in group {
                 switch outcome {
-                case .items(let items):
-                    itemsByAccount[id] = items
+                case .fetched(let result):
+                    itemsByAccount[id] = result.items
                     accountErrors[id] = nil
-                case .failure(let message):
+                    outcomes[id] = .success(nextPollAfter: result.nextPollAfter)
+                case .failure(let message, let retryAfter):
                     accountErrors[id] = message
+                    outcomes[id] = .failure(retryAfter: retryAfter)
                 }
             }
         }
@@ -117,6 +124,13 @@ final class InboxStore {
                 clearNewItemsAfterDelay()
             }
         }
+        return outcomes
+    }
+
+    /// The IDs of accounts that have adapters, after dropping removed accounts and adding new ones.
+    var pollableAccountIDs: Set<Account.ID> {
+        syncAdapters()
+        return Set(adapters.keys)
     }
 
     /// Creates adapters for new accounts and drops removed accounts and their items.
@@ -223,7 +237,16 @@ final class InboxStore {
     }
 
     private enum Outcome: Sendable {
-        case items([InboxItem])
-        case failure(String)
+        case fetched(FetchResult)
+        case failure(String, retryAfter: Duration?)
     }
+}
+
+/// What one account's refresh did, for ``PollEngine`` to time the next one.
+nonisolated enum RefreshOutcome: Equatable, Sendable {
+    /// The fetch succeeded; the server may have asked for a minimum wait.
+    case success(nextPollAfter: Duration?)
+
+    /// The fetch failed; the server may have said when to retry.
+    case failure(retryAfter: Duration?)
 }

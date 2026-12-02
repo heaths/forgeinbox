@@ -10,6 +10,19 @@ enum AppConfiguration {
     static let gitHubClientID: String = "Ov23ctxkEEBcYAOgI15X"
 }
 
+extension AppConfiguration {
+    /// A base poll interval that replaces the user's setting, or `nil` to use the setting.
+    ///
+    /// Debug builds check every minute so changes on a forge show up quickly while testing.
+    static var baseIntervalOverride: Duration? {
+        #if DEBUG
+        IntervalPolicy.minimumBase
+        #else
+        nil
+        #endif
+    }
+}
+
 /// Identifiers for windows opened with `openWindow(id:)`.
 enum WindowID {
     static let addAccount = "add-account"

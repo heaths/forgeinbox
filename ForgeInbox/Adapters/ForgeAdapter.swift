@@ -48,3 +48,9 @@ nonisolated struct FetchResult: Sendable {
     /// The minimum wait the server asked for before the next fetch, if any.
     let nextPollAfter: Duration?
 }
+
+/// An error that says how long to wait before trying again, such as a rate limit's reset.
+nonisolated protocol RetryAfterProviding: Error {
+    /// The wait the server asked for, if any.
+    var retryAfter: Duration? { get }
+}

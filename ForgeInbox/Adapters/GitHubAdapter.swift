@@ -37,7 +37,7 @@ actor GitHubAdapter: ForgeAdapter {
 
         // Send validators only while we still hold the threads they describe.
         let response = try await client.notifications(token: token, conditions: snapshot?.conditions ?? .init())
-        let pollAfter = Self.longest(response.metadata.pollInterval, response.metadata.retryAfter)
+        let pollAfter = Self.longest(response.metadata.pollInterval, response.metadata.serverRequestedWait)
         // GitHub's own clock, so the mark-read cutoff doesn't depend on this Mac's.
         let fetchedAt = response.metadata.date ?? requestedAt
 
@@ -223,5 +223,27 @@ private extension GitHubAdapter {
     struct CachedDetails {
         let updatedAt: Date
         let details: SubjectDetails
+    }
+}
+
+// MARK: - Server waits
+
+extension ResponseMetadata {
+    /// `Retry-After`, or the time until the rate limit resets when no requests remain.
+    nonisolated var serverRequestedWait: Duration? {
+        if let retryAfter { return retryAfter }
+        guard let rateLimit, rateLimit.remaining == 0 else { return nil }
+        return .seconds(max(rateLimit.reset.timeIntervalSinceNow, 0))
+    }
+}
+
+extension GitHubError: RetryAfterProviding {
+    public var retryAfter: Duration? {
+        switch self {
+        case .unauthorized(let metadata), .rateLimited(let metadata), .unexpectedStatus(let metadata, _):
+            metadata.serverRequestedWait
+        case .invalidResponse, .deviceFlow:
+            nil
+        }
     }
 }

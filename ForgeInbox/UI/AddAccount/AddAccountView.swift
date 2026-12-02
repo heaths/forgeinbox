@@ -7,7 +7,7 @@ import SwiftUI
 /// Only GitHub is offered for now. Other services join as their adapters land, each with
 /// its own trademark rules for how its name appears (see the plan's Branding section).
 struct AddAccountView: View {
-    @Environment(InboxStore.self) private var inbox
+    @Environment(PollEngine.self) private var pollEngine
     @Environment(\.dismissWindow) private var dismissWindow
 
     private let accountStore: AccountStore
@@ -30,7 +30,7 @@ struct AddAccountView: View {
             .onDisappear { model.cancel() }
             .onChange(of: model.phase) { _, phase in
             if case .finished = phase {
-                Task { await inbox.refresh() }
+                Task { await pollEngine.poll(.accountsChanged) }
                 close()
             }
         }

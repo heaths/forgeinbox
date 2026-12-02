@@ -8,6 +8,7 @@ struct InboxToolbar: View {
     @Binding var filter: InboxFilter
 
     @Environment(InboxStore.self) private var inbox
+    @Environment(PollEngine.self) private var pollEngine
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
@@ -56,7 +57,7 @@ struct InboxToolbar: View {
             Spacer()
 
             Button {
-                Task { await inbox.refresh() }
+                Task { await pollEngine.poll(.user) }
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
