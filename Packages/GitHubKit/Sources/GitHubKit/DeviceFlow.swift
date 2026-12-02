@@ -6,8 +6,8 @@ import Foundation
 /// 2. Open ``DeviceCode/verificationURL`` so they can enter it.
 /// 3. Call ``waitForToken(_:)``, or ``exchange(_:)`` on your own schedule.
 ///
-/// The device flow must be enabled in the OAuth app's settings. If the app uses expiring
-/// tokens, keep them working with ``refresh(_:)``.
+/// The device flow must be enabled in the OAuth app's settings. Turn off token expiration
+/// there too: this flow doesn't refresh tokens.
 public struct DeviceFlow: Sendable {
     /// GitHub's web root, where OAuth endpoints live.
     public static let defaultWebURL = URL(string: "https://github.com")!
@@ -19,16 +19,12 @@ public struct DeviceFlow: Sendable {
     public let webURL: URL
 
     private let session: URLSession
-    private let now: @Sendable () -> Date
 
     /// Creates a device flow for an OAuth app.
-    ///
-    /// - Parameter now: The clock used to turn token lifetimes into expiry dates. Tests pass a fixed one.
-    public init(clientID: String, webURL: URL = defaultWebURL, session: URLSession, now: @escaping @Sendable () -> Date = { .now }) {
+    public init(clientID: String, webURL: URL = defaultWebURL, session: URLSession) {
         self.clientID = clientID
         self.webURL = webURL
         self.session = session
-        self.now = now
     }
 
     /// Starts the flow (`POST /login/device/code`).
@@ -52,7 +48,7 @@ public struct DeviceFlow: Sendable {
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
         ])
 
-        if let token = response.token(issuedAt: now()) {
+        if let token = response.token {
             return .authorized(token)
         }
 
@@ -89,35 +85,6 @@ public struct DeviceFlow: Sendable {
         }
     }
 
-    // MARK: - Refresh
-
-    /// Gets a new token with an expiring token's refresh token.
-    ///
-    /// Refresh tokens are single use: once this succeeds, both the old token and its refresh
-    /// token stop working, so store the result before anything else uses the old one, and
-    /// never refresh the same token twice at once. Device-flow tokens need no client secret.
-    /// - Throws: ``GitHubError/deviceFlow(_:)`` with ``DeviceFlowError/badRefreshToken``
-    ///   when the refresh token is expired or already used; the user must sign in again.
-    public func refresh(_ token: AccessToken) async throws -> AccessToken {
-        guard let refreshToken = token.refreshToken else {
-            throw GitHubError.deviceFlow(.badRefreshToken)
-        }
-        let response: TokenResponse = try await post("login/oauth/access_token", form: [
-            "client_id": clientID,
-            "grant_type": "refresh_token",
-            "refresh_token": refreshToken,
-        ])
-
-        if let refreshed = response.token(issuedAt: now()) {
-            // A refresh keeps the original scopes, but GitHub may send them back empty.
-            return refreshed.scopes.isEmpty
-                ? AccessToken(refreshed.value, scopes: token.scopes, expiresAt: refreshed.expiresAt,
-                              refreshToken: refreshed.refreshToken, refreshTokenExpiresAt: refreshed.refreshTokenExpiresAt)
-                : refreshed
-        }
-        throw GitHubError.deviceFlow(response.error.flatMap(DeviceFlowError.init(rawValue:)) ?? .unknown)
-    }
-
     // MARK: - Requests
 
     private func post<Value: Decodable>(_ path: String, form: [String: String]) async throws -> Value {
@@ -148,29 +115,16 @@ public struct DeviceFlow: Sendable {
         let scope: String?
         let error: String?
         let interval: Int?
-        // Present only when the app uses expiring tokens.
-        let expiresIn: Int?
-        let refreshToken: String?
-        let refreshTokenExpiresIn: Int?
 
         enum CodingKeys: String, CodingKey {
             case scope, error, interval
             case accessToken = "access_token"
-            case expiresIn = "expires_in"
-            case refreshToken = "refresh_token"
-            case refreshTokenExpiresIn = "refresh_token_expires_in"
         }
 
-        /// The token, with lifetimes turned into dates relative to when it was issued.
-        func token(issuedAt date: Date) -> AccessToken? {
+        /// The token, if the user has authorized the app.
+        var token: AccessToken? {
             guard let accessToken else { return nil }
-            return AccessToken(
-                accessToken,
-                scopes: scope?.split(separator: ",").map(String.init).filter { !$0.isEmpty } ?? [],
-                expiresAt: expiresIn.map { date.addingTimeInterval(TimeInterval($0)) },
-                refreshToken: refreshToken,
-                refreshTokenExpiresAt: refreshTokenExpiresIn.map { date.addingTimeInterval(TimeInterval($0)) }
-            )
+            return AccessToken(accessToken, scopes: scope?.split(separator: ",").map(String.init).filter { !$0.isEmpty } ?? [])
         }
     }
 }

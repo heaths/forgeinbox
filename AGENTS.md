@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Forge Inbox: macOS menu bar app (SwiftUI MenuBarExtra, LSUIElement) polling forge notification APIs → local notifications. iOS/iPadOS later.
-Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device flow, expiring tokens) client ID in `AppConfiguration.gitHubClientID`; github.com only.
+Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device flow, token expiration off) client ID in `AppConfiguration.gitHubClientID`; github.com only.
 
 ## Workflow
 - Build/test via Xcode MCP (BuildProject, RunAllTests). Kit tests: `swift test` in `Packages/<Kit>` (needs sandbox off).
@@ -31,10 +31,10 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device
 - Target uses default `MainActor` isolation (Swift 5 mode, approachable concurrency). Mark models/protocols used off-main `nonisolated`.
 - API URLSession: ephemeral, `urlCache = nil` (so 304 reaches code). Validators never persisted; only send when matching data is in memory.
 - Tokens only in Keychain (synchronizable, data protection keychain; falls back to local keychain on errSecMissingEntitlement); `AccessToken` description is redacted.
-- Stored token = `AccessToken` JSON (`storageString`; plain text = non-expiring PAT). `GitHubTokenProvider` actor refreshes ≤5 min before expiry; refresh tokens are single use, so never refresh outside it and save before use. Device-flow refresh needs no client secret.
+- Stored token = the plain token value (OAuth or classic PAT). Tokens don't expire; there's no refresh.
 - Account list: iCloud KVS (`NSUbiquitousKeyValueStore`) + UserDefaults mirror via `SyncedSettingsStore`. No SwiftData yet. Per-machine poll state stays local.
 - Tests/previews inject in-memory `SyncedSettingsStore`/`CredentialStore`; never touch iCloud or Keychain.
-- Store tests run real adapters on stubbed HTTP: `InboxStore(accounts:defaults:session:)` with a `Fake<Forge>` (`FakeGitHub` in `InboxStoreTests`) wrapping `ForgeInboxTests/Support/StubURLProtocol` (copy of the Kit's; Kit test targets aren't importable). Fakes are `nonisolated` `Sendable` structs: `let session` built in `init`, state in an `OSAllocatedUnfairLock` the handler captures (no `lazy`/`var` stored props). They serve list endpoints from that state; other paths 404. Plain-text token = PAT (no refresh). Use `UserDefaults(suiteName: UUID)`; await timers via hooks (e.g. `pendingClearCompleted()`), never sleep.
+- Store tests run real adapters on stubbed HTTP: `InboxStore(accounts:defaults:session:)` with a `Fake<Forge>` (`FakeGitHub` in `InboxStoreTests`) wrapping `ForgeInboxTests/Support/StubURLProtocol` (copy of the Kit's; Kit test targets aren't importable). Fakes are `nonisolated` `Sendable` structs: `let session` built in `init`, state in an `OSAllocatedUnfairLock` the handler captures (no `lazy`/`var` stored props). They serve list endpoints from that state; other paths 404. Use `UserDefaults(suiteName: UUID)`; await timers via hooks (e.g. `pendingClearCompleted()`), never sleep.
 - New forge: `InboxStore.makeAdapter` passes the store's `session` to the Kit client; add a `Fake<Forge>` beside `FakeGitHub`.
 - Brand rules per plan (e.g. never GitHub logo as app icon; GitLab: no logo, "GitLab™" + notice).
 
