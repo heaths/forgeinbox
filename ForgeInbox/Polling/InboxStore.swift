@@ -145,29 +145,13 @@ final class InboxStore {
         let id = account.id
         switch account.kind {
         case .github:
-            let refresh = Self.gitHubRefresh(for: account, clientID: AppConfiguration.gitHubClientID, session: session)
-            let tokens = GitHubTokenProvider(accountID: id, credentials: credentials, refresh: refresh)
             return GitHubAdapter(account: account, session: session) {
-                try await tokens.token()
+                guard let token = try credentials.token(for: id) else { throw CredentialError.missingToken }
+                return AccessToken(token)
             }
         case .gitlab, .gitea, .forgejo, .codeberg, .tangled:
             return nil
         }
-    }
-
-    /// How to refresh a GitHub account's expiring tokens, or `nil` if it can't.
-    ///
-    /// The OAuth app is registered on github.com only, so Enterprise Server accounts (which
-    /// sign in with personal access tokens that don't expire) get no refresh.
-    /// `nonisolated` so the closure it returns isn't tied to the main actor; the token actor calls it.
-    private nonisolated static func gitHubRefresh(for account: Account, clientID: String, session: URLSession) -> GitHubTokenProvider.Refresh? {
-        guard !clientID.isEmpty, account.baseURL == GitHubClient.defaultBaseURL else { return nil }
-        let flow = DeviceFlow(
-            clientID: clientID,
-            webURL: GitHubClient.webURL(forAPIBaseURL: account.baseURL),
-            session: session
-        )
-        return { try await flow.refresh($0) }
     }
 
     // MARK: - Mark read

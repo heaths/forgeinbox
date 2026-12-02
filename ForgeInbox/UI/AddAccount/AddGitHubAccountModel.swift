@@ -133,8 +133,7 @@ final class AddGitHubAccountModel {
         phase = .verifying
         let user = try await GitHubClient(baseURL: apiBaseURL, session: NetworkSessions.api).authenticatedUser(token: token)
         let account = Account(kind: .github, baseURL: apiBaseURL, login: user.login, userID: String(user.id))
-        // Store the whole token as JSON so its expiry and refresh token are kept too.
-        phase = .finished(try accounts.add(account, token: token.storageString))
+        phase = .finished(try accounts.add(account, token: token.value))
     }
 
     /// Turns "ghe.example.com" or "https://ghe.example.com/" into "https://ghe.example.com/api/v3".

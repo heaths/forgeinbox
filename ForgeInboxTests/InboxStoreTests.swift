@@ -11,7 +11,6 @@ struct InboxStoreTests {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
 
     init() throws {
-        // A plain-text token is a non-expiring PAT, so no refresh is attempted.
         _ = try accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "alice", userID: "1"), token: "x")
         // Short enough to keep tests fast; tests await the timer rather than sleeping.
         defaults.set(0.05, forKey: InboxStore.dotDelayKey)

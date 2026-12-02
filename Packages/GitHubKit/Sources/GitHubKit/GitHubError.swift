@@ -55,9 +55,6 @@ public enum DeviceFlowError: String, Error, Sendable {
     /// The grant type is wrong. Indicates a bug in GitHubKit.
     case unsupportedGrantType = "unsupported_grant_type"
 
-    /// The refresh token is expired, already used or revoked. The user must sign in again.
-    case badRefreshToken = "bad_refresh_token"
-
     /// GitHub returned an error this version doesn't know.
     case unknown
 }
@@ -71,7 +68,6 @@ extension DeviceFlowError: LocalizedError {
         case .incorrectClientCredentials: "The OAuth app's client ID is wrong."
         case .incorrectDeviceCode: "The device code is wrong. Start sign-in again."
         case .unsupportedGrantType: "Sign-in failed because of an unsupported grant type."
-        case .badRefreshToken: "The GitHub sign-in expired. Remove the account and add it again."
         case .unknown: "Sign-in failed for an unknown reason."
         }
     }
