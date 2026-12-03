@@ -4,7 +4,7 @@ import SwiftUI
 /// The Settings window.
 ///
 /// Every pane is a grouped form, like System Settings, so the toolbar looks the same on each
-/// tab. Each pane sets its own height, and the window resizes to it when switching tabs.
+/// tab. Each pane is as tall as its content, and the window resizes to it when switching tabs.
 struct SettingsView: View {
     var body: some View {
         TabView {
@@ -81,8 +81,7 @@ private struct GeneralSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 540, height: 300)
+        .settingsPane()
     }
 
     private var pollIntervalDescription: String {
@@ -133,6 +132,11 @@ private struct AccountsSettingsView: View {
 
     @State private var isConfirmingRemoveAll = false
     @State private var errorMessage: String?
+    // Measured from a row, so the list fits `visibleRows` at any text size.
+    @State private var rowHeight: CGFloat?
+
+    /// How many accounts the list shows before it scrolls.
+    private static let visibleRows = 6
 
     var body: some View {
         Form {
@@ -140,11 +144,26 @@ private struct AccountsSettingsView: View {
                 if accountStore.accounts.isEmpty {
                     Text("No accounts")
                         .foregroundStyle(.secondary)
-                }
-                ForEach(accountStore.accounts) { account in
-                    AccountRow(account: account, problem: inbox.accountErrors[account.id]) {
-                        remove(account.id)
+                } else {
+                    // Only the list scrolls, so the buttons below always show.
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(accountStore.accounts) { account in
+                                if account.id != accountStore.accounts.first?.id {
+                                    Divider()
+                                }
+                                AccountRow(account: account, problem: inbox.accountErrors[account.id]) {
+                                    remove(account.id)
+                                }
+                                .padding(.vertical, 6)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                            }
+                        }
                     }
+                    // The pane turns scrolling off for the whole form; turn it back on here.
+                    .scrollDisabled(false)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: rowHeight.map { $0 * CGFloat(Self.visibleRows) })
                 }
             } footer: {
                 // Buttons under the list, as in System Settings > Internet Accounts.
@@ -166,8 +185,7 @@ private struct AccountsSettingsView: View {
                 .padding(.top, 4)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 540, height: 300)
+        .settingsPane()
         .confirmationDialog("Remove all accounts?", isPresented: $isConfirmingRemoveAll) {
             Button("Remove All", role: .destructive) { removeAll() }
         } message: {
@@ -192,6 +210,42 @@ private struct AccountsSettingsView: View {
             inbox.syncAdapters()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Pane sizing
+
+private extension View {
+    /// Styles a form as a Settings pane that is as tall as its content and never scrolls.
+    func settingsPane() -> some View {
+        modifier(SettingsPane())
+    }
+}
+
+private struct SettingsPane: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .formStyle(.grouped)
+            // Nothing scrolls under the toolbar, so it has nothing to redraw when the pane is swapped.
+            .scrollDisabled(true)
+            .hidingTopScrollEdgeEffect()
+            // Pin the toolbar background so a scroll view in the new pane can't toggle it while tabs switch.
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            // A fixed width: a grouped form caps its sections' width, so a wider window only adds margins.
+            .frame(width: 540)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private extension View {
+    /// Hides the top scroll edge effect where the OS has one.
+    @ViewBuilder
+    func hidingTopScrollEdgeEffect() -> some View {
+        if #available(macOS 26, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
         }
     }
 }
@@ -233,6 +287,15 @@ private struct AccountRow: View {
     }
 }
 
+// MARK: - Preview support
+
+#Preview("General") {
+    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    GeneralSettingsView()
+        .environment(LaunchAtLogin())
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
 #Preview("Accounts") {
     let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
     let inbox = InboxStore(accounts: accounts)
@@ -242,14 +305,17 @@ private struct AccountRow: View {
         .environment(inbox)
 }
 
-#Preview("General") {
+#Preview("Accounts (scrolling)") {
     let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
-    GeneralSettingsView()
-        .environment(LaunchAtLogin())
-        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+    let inbox = InboxStore(accounts: accounts)
+    // More than the list shows at once, so it scrolls.
+    for i in 1...8 {
+        _ = try? accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "user\(i)", userID: "\(i)"), token: "x")
+    }
+    return AccountsSettingsView()
+        .environment(accounts)
+        .environment(inbox)
 }
-
-// MARK: - Preview support
 
 /// In-memory stores so previews never touch iCloud or the Keychain.
 private nonisolated final class PreviewSettings: SyncedSettingsStore, @unchecked Sendable {
