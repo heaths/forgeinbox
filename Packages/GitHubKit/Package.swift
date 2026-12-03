@@ -4,12 +4,14 @@ import PackageDescription
 
 let package = Package(
     name: "GitHubKit",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "GitHubKit", targets: ["GitHubKit"]),
     ],
     targets: [
-        .target(name: "GitHubKit"),
+        // Localizable.xcstrings holds user-facing error messages; Xcode adds new strings on build.
+        .target(name: "GitHubKit", resources: [.process("Resources")]),
         .testTarget(
             name: "GitHubKitTests",
             dependencies: ["GitHubKit"],

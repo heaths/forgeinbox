@@ -52,12 +52,12 @@ private struct AddGitHubAccountForm: View {
                     LabeledContent("Service") {
                         HStack(spacing: 6) {
                             ServiceIcon(kind: .github, size: 16)
-                            Text("GitHub")
+                            Text(verbatim: "GitHub")
                         }
                     }
                     Picker("Host", selection: $model.host) {
-                        Text("GitHub.com").tag(AddGitHubAccountModel.Host.dotcom)
-                        Text("GitHub Enterprise Server").tag(AddGitHubAccountModel.Host.enterprise)
+                        Text(verbatim: "GitHub.com").tag(AddGitHubAccountModel.Host.dotcom)
+                        Text(verbatim: "GitHub Enterprise Server").tag(AddGitHubAccountModel.Host.enterprise)
                     }
                     if model.host == .enterprise {
                         TextField("Server", text: $model.enterpriseHost, prompt: Text(verbatim: "ghe.example.com"))
@@ -67,7 +67,7 @@ private struct AddGitHubAccountForm: View {
                 Section {
                     if model.isBrowserSignInAvailable {
                         Picker("Sign in with", selection: $model.method) {
-                            Text("Browser").tag(AddGitHubAccountModel.Method.browser)
+                            Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddGitHubAccountModel.Method.browser)
                             Text("Token").tag(AddGitHubAccountModel.Method.personalAccessToken)
                         }
                         .pickerStyle(.segmented)
@@ -114,12 +114,15 @@ private struct AddGitHubAccountForm: View {
         }
     }
 
-    /// A tooltip saying what's needed before the account can be added.
-    private var disabledReason: String {
+    /// A tooltip saying what's needed before the account can be added, or none when it can be.
+    private var disabledReason: Text {
+        // verbatim: an empty literal would otherwise become an empty catalog key.
+        let none = Text(verbatim: "")
+        if model.canSubmit { return none }
         if model.apiBaseURL == nil {
-            return "Enter your GitHub Enterprise Server host."
+            return Text("Enter your GitHub Enterprise Server host.")
         }
-        return model.method == .personalAccessToken ? "Paste a classic token first." : ""
+        return model.method == .personalAccessToken ? Text("Paste a classic token first.") : none
     }
 
     private var buttons: some View {
@@ -141,7 +144,7 @@ private struct AddGitHubAccountForm: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSubmit)
-            .help(model.canSubmit ? "" : disabledReason)
+            .help(disabledReason)
         }
     }
 }

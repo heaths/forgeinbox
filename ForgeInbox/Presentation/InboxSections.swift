@@ -9,10 +9,10 @@ nonisolated enum InboxGrouping: String, CaseIterable, Identifiable, Sendable {
     /// The menu title.
     var title: String {
         switch self {
-        case .repository: "Repository"
-        case .account: "Account"
-        case .type: "Type"
-        case .none: "None"
+        case .repository: String(localized: "Repository", comment: "Group By menu item.")
+        case .account: String(localized: "Account", comment: "Group By menu item.")
+        case .type: String(localized: "Type", comment: "Group By menu item: group by item kind, such as issues or pull requests.")
+        case .none: String(localized: "None", comment: "Group By menu item: don't group.")
         }
     }
 
@@ -29,10 +29,10 @@ nonisolated enum InboxSort: String, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
 
     /// The menu title.
-    var title: LocalizedStringResource {
+    var title: String {
         switch self {
-        case .createdDescending: LocalizedStringResource("Date Created", comment: "Sort menu item: newest created first.")
-        case .updatedDescending: LocalizedStringResource("Last Modified", comment: "Sort menu item: most recently modified first.")
+        case .createdDescending: String(localized: "Date Created", comment: "Sort By menu item: newest created first.")
+        case .updatedDescending: String(localized: "Date Modified", comment: "Sort By menu item: most recently modified first.")
         }
     }
 

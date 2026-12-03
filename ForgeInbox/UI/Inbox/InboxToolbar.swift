@@ -117,7 +117,7 @@ struct InboxToolbar: View {
 
 private extension View {
     /// Styles an icon-only toolbar menu and gives it a tooltip and accessibility label.
-    func toolbarMenu(help: String) -> some View {
+    func toolbarMenu(help: LocalizedStringKey) -> some View {
         menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()

@@ -20,7 +20,7 @@ nonisolated enum CredentialError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingToken:
-            "Waiting for iCloud Keychain to sync this account's token. If this persists, remove the account and add it again."
+            String(localized: "Waiting for iCloud Keychain to sync this account's token. If this persists, remove the account and add it again.")
         }
     }
 }

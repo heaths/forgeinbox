@@ -176,14 +176,14 @@ actor GitHubAdapter: ForgeAdapter {
     /// Maps GitHub reasons to the shared labels in the plan's UI section.
     static func reason(for reason: NotificationReason) -> ItemReason {
         let label = switch reason {
-        case .comment: "commented"
-        case .mention, .teamMention: "mentioned"
-        case .reviewRequested: "review requested"
-        case .assign: "assigned"
-        case .author: "author"
-        case .stateChange: "state changed"
-        case .subscribed, .manual: "subscribed"
-        case .ciActivity: "CI activity"
+        case .comment: String(localized: "commented", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .mention, .teamMention: String(localized: "mentioned", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .reviewRequested: String(localized: "review requested", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .assign: String(localized: "assigned", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .author: String(localized: "author", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .stateChange: String(localized: "state changed", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .subscribed, .manual: String(localized: "subscribed", comment: "Why an item is in the inbox, shown lowercase after the account name.")
+        case .ciActivity: String(localized: "CI activity", comment: "Why an item is in the inbox, shown lowercase after the account name.")
         default: reason.rawValue.replacingOccurrences(of: "_", with: " ")
         }
         return ItemReason(label: label, rawValue: reason.rawValue)
