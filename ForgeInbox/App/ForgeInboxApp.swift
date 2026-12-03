@@ -33,6 +33,8 @@ struct ForgeInboxApp: App {
             MenuBarLabel(hasNewItems: inbox.hasNewItems)
                 // The label appears at launch, so polling starts before the menu is first opened.
                 .task { await pollEngine.start() }
+                .statusItemMenu()
+                .environment(launchAtLogin)
         }
         // The default menu style can only show plain menu items, not rich rows.
         .menuBarExtraStyle(.window)
