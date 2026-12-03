@@ -9,16 +9,12 @@ struct InboxToolbar: View {
 
     @Environment(InboxStore.self) private var inbox
     @Environment(PollEngine.self) private var pollEngine
-    @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     // Closes the menu bar window, which is transient like a menu.
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        // @Bindable turns the environment object into something $-bindings can come from.
-        @Bindable var launchAtLogin = launchAtLogin
-
         HStack(spacing: 12) {
             Menu {
                 // An inline picker inside a menu shows a checkmark on the current choice.
@@ -76,20 +72,13 @@ struct InboxToolbar: View {
             .accessibilityLabel("Add Account")
 
             Menu {
-                Button("Settings…") {
+                AppMenuItems {
                     // Close the menu bar window first, as other menu bar apps do. A menu bar app
                     // isn't frontmost, so bring it forward with its window.
                     dismiss()
                     NSApplication.shared.activate()
                     openSettings()
                 }
-                .keyboardShortcut(",")
-                Toggle("Launch at Login", isOn: $launchAtLogin.isEnabled)
-                Divider()
-                Button("Quit Forge Inbox") {
-                    NSApplication.shared.terminate(nil)
-                }
-                .keyboardShortcut("q")
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
