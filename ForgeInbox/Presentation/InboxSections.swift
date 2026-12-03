@@ -32,7 +32,7 @@ nonisolated enum InboxSort: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .createdDescending: String(localized: "Date Created", comment: "Sort By menu item: newest created first.")
-        case .updatedDescending: String(localized: "Last Modified", comment: "Sort By menu item: most recently modified first.")
+        case .updatedDescending: String(localized: "Date Modified", comment: "Sort By menu item: most recently modified first.")
         }
     }
 

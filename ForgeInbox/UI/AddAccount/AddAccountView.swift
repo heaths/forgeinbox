@@ -114,12 +114,15 @@ private struct AddGitHubAccountForm: View {
         }
     }
 
-    /// A tooltip saying what's needed before the account can be added.
-    private var disabledReason: LocalizedStringKey {
+    /// A tooltip saying what's needed before the account can be added, or none when it can be.
+    private var disabledReason: Text {
+        // verbatim: an empty literal would otherwise become an empty catalog key.
+        let none = Text(verbatim: "")
+        if model.canSubmit { return none }
         if model.apiBaseURL == nil {
-            return "Enter your GitHub Enterprise Server host."
+            return Text("Enter your GitHub Enterprise Server host.")
         }
-        return model.method == .personalAccessToken ? "Paste a classic token first." : ""
+        return model.method == .personalAccessToken ? Text("Paste a classic token first.") : none
     }
 
     private var buttons: some View {
@@ -141,7 +144,7 @@ private struct AddGitHubAccountForm: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSubmit)
-            .help(model.canSubmit ? "" : disabledReason)
+            .help(disabledReason)
         }
     }
 }
