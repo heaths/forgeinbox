@@ -20,11 +20,12 @@ struct InboxRow: View {
         // The button sits beside the link in a ZStack, not inside its label, so clicking
         // it marks the item read instead of opening it.
         ZStack(alignment: .trailing) {
-            Link(destination: item.webURL) {
+            Button(action: open) {
                 content
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(.isLink)
             .accessibilityElement(children: .combine)
 
             if isHovering {
@@ -42,7 +43,7 @@ struct InboxRow: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(isHovering ? Color.primary.opacity(0.06) : .clear))
         .onHover { isHovering = $0 }
         .contextMenu {
-            Button("Open") { openURL(item.webURL) }
+            Button("Open", action: open)
             Button("Copy Link") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(item.webURL.absoluteString, forType: .string)
@@ -52,6 +53,14 @@ struct InboxRow: View {
         }
         // Hover isn't available to VoiceOver or the keyboard, so offer the action here too.
         .accessibilityAction(named: "Mark as Read", onMarkRead)
+    }
+
+    /// Opens the item in the default browser and marks it read once the browser accepts it.
+    private func open() {
+        // The browser can't report when the page loads, so accepting the URL is as far as we can see.
+        openURL(item.webURL) { accepted in
+            if accepted { onMarkRead() }
+        }
     }
 
     private var content: some View {
