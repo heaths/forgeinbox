@@ -78,8 +78,21 @@ struct MenuBarLabel: View {
     }
 }
 
+#Preview("No new items") {
+    MenuBarLabel(hasNewItems: false)
+        .padding()
+}
+
 #Preview("New items") {
     MenuBarLabel(hasNewItems: true)
+        .padding()
+}
+
+#Preview("No new items, enlarged") {
+    // 8× so the ring and its clearance from the hammer are easy to check.
+    Image("MenuBarIcon")
+        .resizable()
+        .frame(width: 144, height: 144)
         .padding()
 }
 
@@ -88,10 +101,5 @@ struct MenuBarLabel: View {
     Image(nsImage: MenuBarLabel.iconWithDot())
         .resizable()
         .frame(width: 144, height: 144)
-        .padding()
-}
-
-#Preview("No new items") {
-    MenuBarLabel(hasNewItems: false)
         .padding()
 }
