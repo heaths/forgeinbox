@@ -102,6 +102,20 @@ struct GitHubClientTests {
         #expect(details.user?.login == "monalisa")
     }
 
+    @Test func fetchesRelease() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            #expect(request.url?.path == "/repos/octocat/Hello-World/releases/123456")
+            return (.stub(request), try .fixture("release"))
+        }
+        let url = try #require(URL(string: "https://api.github.com/repos/octocat/Hello-World/releases/123456"))
+
+        let release = try await GitHubClient(session: session).release(at: url, token: token)
+
+        #expect(release.tagName == "v1.0.0")
+        #expect(release.htmlURL.absoluteString == "https://github.com/octocat/Hello-World/releases/tag/v1.0.0")
+        #expect(release.author?.login == "monalisa")
+    }
+
     @Test func fetchesAuthenticatedUser() async throws {
         let session = StubURLProtocol.makeSession { request in
             #expect(request.url?.path == "/user")

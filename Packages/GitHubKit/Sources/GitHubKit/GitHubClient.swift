@@ -109,6 +109,14 @@ public struct GitHubClient: Sendable {
         return try response.requireContent()
     }
 
+    /// Fetches the release a notification points to, for its tag-based web URL and author.
+    ///
+    /// - Parameter url: The subject's ``NotificationSubject/url``.
+    public func release(at url: URL, token: AccessToken) async throws -> Release {
+        let response: Response<Release> = try await send(request(url, token: token))
+        return try response.requireContent()
+    }
+
     // MARK: - Requests
 
     /// The web root that matches an API root: `api.github.com` → `github.com`,
