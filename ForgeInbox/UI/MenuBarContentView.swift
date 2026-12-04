@@ -17,18 +17,31 @@ struct MenuBarContentView: View {
     @AppStorage("sort") private var sort: InboxSort = .updatedDescending
     @AppStorage("filter") private var filter = InboxFilter()
 
+    // The tallest the window grows before the list scrolls; updated each time the window opens.
+    @State private var maxHeight = Self.maxHeightForCurrentScreen()
+
     var body: some View {
         VStack(spacing: 0) {
             banners
-            content
-                .frame(maxHeight: .infinity)
+            ZStack {
+                // An invisible copy sets the shortest height, so the window doesn't shrink and
+                // jump around when the content is only a progress spinner or a short list.
+                noAccounts.hidden()
+                content
+            }
             Divider()
             InboxToolbar(grouping: $grouping, sort: $sort, filter: $filter)
         }
-        .frame(width: 480, height: 560)
+        .frame(width: 480)
+        .frame(maxHeight: maxHeight)
+        // The window takes the content's natural height (up to the max) instead of a fixed one.
+        .fixedSize(horizontal: false, vertical: true)
         .task { await pollEngine.poll(.inboxOpened) }
         .onChange(of: appearsActive, initial: true) {
             inbox.isListVisible = appearsActive
+            if appearsActive {
+                maxHeight = Self.maxHeightForCurrentScreen()
+            }
         }
         // Accounts can change in Settings or on another Mac.
         .onChange(of: accountStore.accounts) {
@@ -46,17 +59,7 @@ struct MenuBarContentView: View {
         let grouped = sections(for: inbox.items, accounts: accounts, grouping: grouping, sort: sort, filter: filter)
 
         if accountStore.accounts.isEmpty {
-            ContentUnavailableView {
-                Label("No Accounts", systemImage: "tray")
-            } description: {
-                Text("Add a GitHub account to see your notifications here.")
-            } actions: {
-                Button("Add Account…") {
-                    dismiss()
-                    NSApplication.shared.activate()
-                    openWindow(id: WindowID.addAccount)
-                }
-            }
+            noAccounts
         } else if grouped.isEmpty {
             if inbox.isRefreshing && inbox.items.isEmpty {
                 ProgressView()
@@ -70,6 +73,27 @@ struct MenuBarContentView: View {
         } else {
             InboxListView(sections: grouped, accounts: accounts, grouping: grouping, sort: sort, filterIsActive: filter.isActive)
         }
+    }
+
+    private var noAccounts: some View {
+        ContentUnavailableView {
+            Label("No Accounts", systemImage: "tray")
+        } description: {
+            Text("Add a GitHub account to see your notifications here.")
+        } actions: {
+            Button("Add Account…") {
+                dismiss()
+                NSApplication.shared.activate()
+                openWindow(id: WindowID.addAccount)
+            }
+        }
+    }
+
+    /// 80% of the visible height of the screen the mouse is on (where the menu bar icon was clicked), up to 560.
+    private static func maxHeightForCurrentScreen() -> CGFloat {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        return min((screen?.visibleFrame.height ?? 700) * 0.8, 560)
     }
 
     @ViewBuilder
@@ -167,11 +191,26 @@ private struct InboxListView: View {
         .environment(LaunchAtLogin())
 }
 
+#Preview("A few items") {
+    previewWithItems(count: 4)
+}
+
 #Preview("Many items") {
-    let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
-    let account = Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1")
     // More items than fit, to show scrolling and every group header.
-    let items = (0..<15).map { index in
+    previewWithItems(count: 15)
+}
+
+// MARK: - Preview support
+
+/// The whole menu bar window with one account and `count` sample items, sized as in the app.
+@MainActor
+private func previewWithItems(count: Int) -> some View {
+    let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
+    let account = try! accounts.add(
+        Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"),
+        token: ""
+    )
+    let items = (0..<count).map { index in
         let repo = ["cli/cli", "rust-lang/rust", "Azure/azure-sdk-for-rust"][index % 3]
         return InboxItem(
             accountID: account.id, serviceID: "\(index)", repositoryHost: "github.com", repositoryFullName: repo,
@@ -181,18 +220,13 @@ private struct InboxListView: View {
             webURL: URL(string: "https://github.com/\(repo)")!, unread: true
         )
     }
-    InboxListView(
-        sections: sections(for: items, accounts: [account.id: account]),
-        accounts: [account.id: account],
-        grouping: .repository,
-        sort: .updatedDescending,
-        filterIsActive: false
-    )
-    .environment(InboxStore(accounts: accounts))
-    .frame(width: 480, height: 500)
+    let inbox = InboxStore.preview(accounts: accounts, account: account, items: items)
+    return MenuBarContentView()
+        .environment(accounts)
+        .environment(inbox)
+        .environment(PollEngine.preview(inbox: inbox))
+        .environment(LaunchAtLogin())
 }
-
-// MARK: - Preview support
 
 /// In-memory stores so previews never touch iCloud or the Keychain.
 private nonisolated final class PreviewSettingsStore: SyncedSettingsStore, @unchecked Sendable {

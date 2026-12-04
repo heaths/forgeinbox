@@ -251,3 +251,33 @@ nonisolated enum RefreshOutcome: Equatable, Sendable {
     /// The fetch failed; the server may have said when to retry.
     case failure(retryAfter: Duration?)
 }
+
+// MARK: - Previews
+
+extension InboxStore {
+    /// A store already holding `items` for `account`, for SwiftUI previews.
+    ///
+    /// Its adapter returns the same items on every refresh and never touches the network.
+    static func preview(accounts: AccountStore, account: Account, items: [InboxItem]) -> InboxStore {
+        let store = InboxStore(accounts: accounts)
+        store.adapters[account.id] = PreviewAdapter(account: account, items: items)
+        store.itemsByAccount[account.id] = items
+        return store
+    }
+
+    private actor PreviewAdapter: ForgeAdapter {
+        let account: Account
+        let items: [InboxItem]
+        nonisolated let capabilities: AdapterCapabilities = []
+
+        init(account: Account, items: [InboxItem]) {
+            self.account = account
+            self.items = items
+        }
+
+        func fetch() async throws -> FetchResult { FetchResult(items: items, changed: false, nextPollAfter: nil) }
+        func markRead(_ item: InboxItem) async throws {}
+        func markAllRead() async throws {}
+        func markRepositoryRead(fullName: String) async throws {}
+    }
+}
