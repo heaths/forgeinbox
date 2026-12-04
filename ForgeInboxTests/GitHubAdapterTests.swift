@@ -10,7 +10,7 @@ struct GitHubAdapterTests {
         let thread = try Self.thread(type: "Issue", path: "issues/123", reason: "comment")
         let details = try Self.details(state: "closed", stateReason: "completed")
 
-        let item = GitHubAdapter.makeItem(from: thread, details: details, accountID: accountID)
+        let item = GitHubAdapter.makeItem(from: thread, details: .issueOrPullRequest(details), accountID: accountID)
 
         #expect(item.id == "\(accountID.uuidString):1")
         #expect(item.repositoryHost == "github.com")
@@ -33,6 +33,34 @@ struct GitHubAdapterTests {
         #expect(item.state == .unknown)
         #expect(item.reason?.label == "some new reason")
         #expect(item.webURL.absoluteString == "https://github.com/octocat/Hello-World/pull/42")
+    }
+
+    @Test func mapsReleaseToTagURL() throws {
+        let thread = try Self.thread(type: "Release", path: "releases/123456", reason: "subscribed")
+        let json = """
+        {
+          "tag_name": "v0.4.2", "name": "v0.4.2",
+          "html_url": "https://github.com/octocat/Hello-World/releases/tag/v0.4.2",
+          "author": { "id": 2, "login": "monalisa", "avatar_url": "https://avatars.githubusercontent.com/u/2" },
+          "created_at": "2026-11-27T11:00:00Z", "published_at": "2026-11-27T12:00:00Z"
+        }
+        """
+        let release = try Self.decoder.decode(Release.self, from: Data(json.utf8))
+
+        let item = GitHubAdapter.makeItem(from: thread, details: .release(release), accountID: accountID)
+
+        #expect(item.kind == .release)
+        #expect(item.number == nil)
+        #expect(item.avatarURLs.map(\.lastPathComponent) == ["2", "1"])
+        #expect(item.webURL.absoluteString == "https://github.com/octocat/Hello-World/releases/tag/v0.4.2")
+    }
+
+    @Test func mapsReleaseWithoutDetailsWithoutNumber() throws {
+        let thread = try Self.thread(type: "Release", path: "releases/123456", reason: "subscribed")
+
+        let item = GitHubAdapter.makeItem(from: thread, details: nil, accountID: accountID)
+
+        #expect(item.number == nil)
     }
 
     @Test(arguments: [

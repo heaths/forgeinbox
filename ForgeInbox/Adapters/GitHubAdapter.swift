@@ -16,7 +16,7 @@ actor GitHubAdapter: ForgeAdapter {
     /// Kept as one value so they're always replaced or dropped together.
     private var snapshot: Snapshot?
 
-    /// Issue and pull request details, keyed by thread ID. See ``CachedDetails``.
+    /// Issue, pull request and release details, keyed by thread ID. See ``CachedDetails``.
     private var detailsCache: [String: CachedDetails] = [:]
 
     /// Creates an adapter.
@@ -92,24 +92,30 @@ actor GitHubAdapter: ForgeAdapter {
 
     // MARK: - Details
 
-    /// Fetches state and author for issues and pull requests whose details are missing or stale.
+    /// Fetches details for issues, pull requests and releases whose details are missing or stale.
     ///
     /// Failures are ignored: the item just shows an unknown state.
     private func refreshDetails(for threads: [NotificationThread], token: AccessToken) async {
+        let detailedTypes: Set<SubjectType> = [.issue, .pullRequest, .release]
         let stale = threads.filter { thread in
-            guard thread.subject.type == .issue || thread.subject.type == .pullRequest,
-                  thread.subject.url != nil
-            else { return false }
+            guard detailedTypes.contains(thread.subject.type), thread.subject.url != nil else { return false }
             return detailsCache[thread.id]?.updatedAt != thread.updatedAt
         }
 
         // Fetch concurrently. Child tasks can't touch actor state, so each returns its
         // result and the loop below (back on the actor) stores it.
         let client = client
-        await withTaskGroup(of: (NotificationThread, SubjectDetails?).self) { group in
+        await withTaskGroup(of: (NotificationThread, Details?).self) { group in
             for thread in stale {
                 group.addTask {
-                    let details = try? await client.subjectDetails(at: thread.subject.url!, token: token)
+                    let url = thread.subject.url!
+                    // Release URLs end in a numeric ID the web doesn't serve; only the
+                    // release itself knows its tag-based page.
+                    let details: Details? = if thread.subject.type == .release {
+                        try? await .release(client.release(at: url, token: token))
+                    } else {
+                        try? await .issueOrPullRequest(client.subjectDetails(at: url, token: token))
+                    }
                     return (thread, details)
                 }
             }
@@ -128,10 +134,10 @@ actor GitHubAdapter: ForgeAdapter {
     // MARK: - Mapping
 
     /// Maps a GitHub notification thread to an inbox item.
-    static func makeItem(from thread: NotificationThread, details: SubjectDetails?, accountID: UUID) -> InboxItem {
+    static func makeItem(from thread: NotificationThread, details: Details?, accountID: UUID) -> InboxItem {
         // Author first, then repository owner, without duplicates.
         var avatars: [URL] = []
-        for url in [details?.user?.avatarURL, thread.repository.owner.avatarURL].compactMap({ $0 }) where !avatars.contains(url) {
+        for url in [details?.author?.avatarURL, thread.repository.owner.avatarURL].compactMap({ $0 }) where !avatars.contains(url) {
             avatars.append(url)
         }
 
@@ -140,10 +146,10 @@ actor GitHubAdapter: ForgeAdapter {
             serviceID: thread.id,
             repositoryHost: thread.repository.htmlURL.host() ?? "github.com",
             repositoryFullName: thread.repository.fullName,
-            number: details?.number ?? thread.subject.url.flatMap { Int($0.lastPathComponent) },
+            number: number(for: thread, details: details),
             title: thread.subject.title,
             kind: kind(for: thread.subject.type),
-            state: state(for: thread.subject.type, details: details),
+            state: state(for: thread.subject.type, details: details?.issueOrPullRequest),
             reason: reason(for: thread.reason),
             avatarURLs: avatars,
             updatedAt: thread.updatedAt,
@@ -151,6 +157,12 @@ actor GitHubAdapter: ForgeAdapter {
             webURL: details?.htmlURL ?? thread.webURL,
             unread: thread.unread
         )
+    }
+
+    /// The issue or pull request number. Other subjects' URLs end in IDs or SHAs, not numbers.
+    static func number(for thread: NotificationThread, details: Details?) -> Int? {
+        guard thread.subject.type == .issue || thread.subject.type == .pullRequest else { return nil }
+        return details?.issueOrPullRequest?.number ?? thread.subject.url.flatMap { Int($0.lastPathComponent) }
     }
 
     static func kind(for type: SubjectType) -> ItemKind {
@@ -196,6 +208,51 @@ actor GitHubAdapter: ForgeAdapter {
         default: a ?? b
         }
     }
+
+    // MARK: - Subject details
+
+    /// What a subject's API URL returned, which depends on the subject type.
+    enum Details: Sendable {
+        case issueOrPullRequest(SubjectDetails)
+        case release(Release)
+
+        /// Issue or pull request state, or `nil` for a release.
+        var issueOrPullRequest: SubjectDetails? {
+            if case .issueOrPullRequest(let details) = self { details } else { nil }
+        }
+
+        var htmlURL: URL {
+            switch self {
+            case .issueOrPullRequest(let details): details.htmlURL
+            case .release(let release): release.htmlURL
+            }
+        }
+
+        var author: User? {
+            switch self {
+            case .issueOrPullRequest(let details): details.user
+            case .release(let release): release.author
+            }
+        }
+
+        var createdAt: Date? {
+            switch self {
+            case .issueOrPullRequest(let details): details.createdAt
+            case .release(let release): release.publishedAt ?? release.createdAt
+            }
+        }
+    }
+}
+
+// MARK: - Server waits
+
+extension ResponseMetadata {
+    /// `Retry-After`, or the time until the rate limit resets when no requests remain.
+    nonisolated var serverRequestedWait: Duration? {
+        if let retryAfter { return retryAfter }
+        guard let rateLimit, rateLimit.remaining == 0 else { return nil }
+        return .seconds(max(rateLimit.reset.timeIntervalSinceNow, 0))
+    }
 }
 
 // MARK: - Supporting types
@@ -222,19 +279,9 @@ private extension GitHubAdapter {
     /// Details plus the thread update time they were fetched for, so a newer thread refetches.
     struct CachedDetails {
         let updatedAt: Date
-        let details: SubjectDetails
+        let details: Details
     }
-}
 
-// MARK: - Server waits
-
-extension ResponseMetadata {
-    /// `Retry-After`, or the time until the rate limit resets when no requests remain.
-    nonisolated var serverRequestedWait: Duration? {
-        if let retryAfter { return retryAfter }
-        guard let rateLimit, rateLimit.remaining == 0 else { return nil }
-        return .seconds(max(rateLimit.reset.timeIntervalSinceNow, 0))
-    }
 }
 
 extension GitHubError: RetryAfterProviding {
