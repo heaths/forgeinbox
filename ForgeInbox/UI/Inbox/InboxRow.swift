@@ -30,7 +30,7 @@ struct InboxRow: View {
 
             if isHovering {
                 Button(action: onMarkRead) {
-                    Image(systemName: "checkmark.circle")
+                    Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                 }
                 .buttonStyle(.borderless)
