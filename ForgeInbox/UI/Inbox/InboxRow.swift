@@ -34,13 +34,14 @@ struct InboxRow: View {
                         .font(.title3)
                 }
                 .buttonStyle(.borderless)
+                .hoverHighlight()
                 .help("Mark as Read")
                 .accessibilityLabel("Mark as Read")
             }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(isHovering ? Color.primary.opacity(0.06) : .clear))
+        .hoverHighlightBackground(isHovering)
         .onHover { isHovering = $0 }
         .contextMenu {
             Button("Open", action: open)
