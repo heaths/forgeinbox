@@ -15,7 +15,8 @@ struct InboxToolbar: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack(spacing: 12) {
+        // The hover highlight pads each control, so tighter spacing keeps the icons where they were.
+        HStack(spacing: 4) {
             Menu {
                 // An inline picker inside a menu shows a checkmark on the current choice.
                 Picker("Group By", selection: $grouping) {
@@ -57,19 +58,15 @@ struct InboxToolbar: View {
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
-            .buttonStyle(.borderless)
+            .toolbarButton(help: "Refresh")
             .disabled(inbox.isRefreshing)
-            .help("Refresh")
-            .accessibilityLabel("Refresh")
 
             Button {
                 openAddAccount()
             } label: {
                 Image(systemName: "plus")
             }
-            .buttonStyle(.borderless)
-            .help("Add Account")
-            .accessibilityLabel("Add Account")
+            .toolbarButton(help: "Add Account")
 
             Menu {
                 AppMenuItems {
@@ -80,12 +77,12 @@ struct InboxToolbar: View {
                     openSettings()
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis")
             }
             .toolbarMenu(help: "More")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 
     private func openAddAccount() {
@@ -110,6 +107,15 @@ private extension View {
         menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .hoverHighlight()
+            .help(help)
+            .accessibilityLabel(help)
+    }
+
+    /// Styles an icon-only toolbar button and gives it a tooltip and accessibility label.
+    func toolbarButton(help: LocalizedStringKey) -> some View {
+        buttonStyle(.borderless)
+            .hoverHighlight()
             .help(help)
             .accessibilityLabel(help)
     }

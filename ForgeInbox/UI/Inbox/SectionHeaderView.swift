@@ -15,6 +15,7 @@ struct SectionHeaderView: View {
                     Image(systemName: "checklist.checked")
                 }
                 .buttonStyle(.borderless)
+                .hoverHighlight()
                 .help("Mark All Read")
                 .accessibilityLabel("Mark All Read")
             }
