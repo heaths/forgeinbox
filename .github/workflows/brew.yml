@@ -1,0 +1,109 @@
+name: brew
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to release e.g., v0.1.0
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the DMG; when empty, the DMG is downloaded from the release
+        required: false
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to release e.g., v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  attestations: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BREW_REPOSITORY: heaths/homebrew-tap
+  BREW_CASK: forge-inbox
+  RELEASE_TAG: ${{ inputs.tag }}
+  RELEASE_SHA256: ${{ inputs.sha256 }}
+
+concurrency:
+  group: brew-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  bump-cask:
+    runs-on: ubuntu-latest
+    environment:
+      name: homebrew
+      url: ${{ steps.bump.outputs.pullRequest }}
+    steps:
+      # From release.yml the checksum comes from the signing job. Run by hand, it
+      # comes from the published DMG, checked against its build provenance.
+      - name: Get checksum
+        id: checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$RELEASE_SHA256" ]; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'ForgeInbox-*.dmg' --dir packages
+            gh attestation verify packages/ForgeInbox-*.dmg --repo "$GITHUB_REPOSITORY"
+            RELEASE_SHA256="$(sha256sum packages/ForgeInbox-*.dmg | cut -d ' ' -f 1)"
+          fi
+          echo "sha256=$RELEASE_SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.BREW_REPOSITORY }}
+          token: ${{ secrets.HOMEBREW_GITHUB_API_TOKEN }}
+          path: tap
+
+      - name: Open cask pull request
+        id: bump
+        working-directory: tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_GITHUB_API_TOKEN }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          cask="Casks/$BREW_CASK.rb"
+          branch="$BREW_CASK-$RELEASE_TAG"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git fetch origin "$branch"
+            git switch --create "$branch" --track "origin/$branch"
+          else
+            git switch --create "$branch"
+          fi
+          sed -i -E "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$SHA256\"/" "$cask"
+
+          if ! git diff --quiet -- "$cask"; then
+            git config user.name "$GITHUB_ACTOR"
+            git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+            git add "$cask"
+            git commit -m "$BREW_CASK $RELEASE_TAG"
+            git push --set-upstream origin "$branch"
+          fi
+
+          pullRequest=$(gh pr list --repo "$BREW_REPOSITORY" --head "$branch" --json url --jq '.[0].url // empty')
+          if [ -z "$pullRequest" ] && [ -n "$(git log "origin/HEAD..HEAD" --oneline)" ]; then
+            pullRequest=$(gh pr create --repo "$BREW_REPOSITORY" --head "$branch" \
+              --title "$BREW_CASK $RELEASE_TAG" \
+              --body "Update $BREW_CASK to $RELEASE_TAG with the SHA-256 of the notarized DMG. Merge once the GitHub release is published.")
+          fi
+          echo "pullRequest=$pullRequest" >> "$GITHUB_OUTPUT"
+
+      - name: Summarize
+        env:
+          PULL_REQUEST: ${{ steps.bump.outputs.pullRequest }}
+        run: |
+          if [ -n "$PULL_REQUEST" ]; then
+            printf '### Review cask update\n\n%s\n' "$PULL_REQUEST" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Cask is already up to date.' >> "$GITHUB_STEP_SUMMARY"
+          fi
