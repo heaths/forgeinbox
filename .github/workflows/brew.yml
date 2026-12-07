@@ -90,8 +90,10 @@ jobs:
             git push --set-upstream origin "$branch"
           fi
 
-          pullRequest=$(gh pr list --repo "$BREW_REPOSITORY" --head "$branch" --json url --jq '.[0].url // empty')
-          if [ -z "$pullRequest" ] && [ -n "$(git log "origin/HEAD..HEAD" --oneline)" ]; then
+          # Open a pull request for the branch if it's on the tap and none exists yet,
+          # including when an earlier run pushed it but stopped before this step.
+          pullRequest=$(gh pr list --repo "$BREW_REPOSITORY" --head "$branch" --state all --json url --jq '.[0].url // empty')
+          if [ -z "$pullRequest" ] && git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
             pullRequest=$(gh pr create --repo "$BREW_REPOSITORY" --head "$branch" \
               --title "$BREW_CASK $RELEASE_TAG" \
               --body "Update $BREW_CASK to $RELEASE_TAG with the SHA-256 of the notarized DMG. Merge once the GitHub release is published.")
