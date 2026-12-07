@@ -12,7 +12,30 @@ Forge Inbox is a macOS menu bar app that brings your notifications from code for
 
 ## Installation
 
-An installation package is coming soon. Until then, you can build the app from source with Xcode.
+Forge Inbox requires macOS Sequoia 15.6 or later.
+
+### Homebrew
+
+Tap `heaths/tap` and install the cask:
+
+```bash
+brew tap heaths/tap
+brew install --cask forge-inbox
+```
+
+Run `brew upgrade --cask forge-inbox` to update it.
+
+### GitHub release
+
+1. Download `ForgeInbox-<version>.dmg` from the [latest release][latest-release].
+2. Open the disk image and drag **Forge Inbox** to the **Applications** folder.
+3. Open Forge Inbox from **Applications**. It's notarized by Apple, so macOS only asks you to confirm opening an app downloaded from the internet.
+
+Each release is built and signed on GitHub Actions. To confirm a download came from this repository, run:
+
+```bash
+gh attestation verify ForgeInbox-<version>.dmg --repo heaths/forgeinbox
+```
 
 ## Supported services
 
@@ -44,5 +67,6 @@ Licensed under the [MIT](LICENSE.txt) license.
 [github-approve-oauth-app]: https://docs.github.com/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization
 [github-classic-token]: https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic
 [Codeberg]: https://codeberg.org
+[latest-release]: https://github.com/heaths/forgeinbox/releases/latest
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org
