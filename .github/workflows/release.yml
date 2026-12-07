@@ -1,0 +1,220 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  # To retry, run from the Actions tab with "Use workflow from" set to the tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # A run from a branch skips everything: the jobs below need this one.
+  test:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/test.yml
+
+  signing:
+    name: build, sign, and notarize
+    needs: test
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: signing
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha256: ${{ steps.checksum.outputs.sha256 }}
+    env:
+      APP_NAME: Forge Inbox
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Select Xcode
+        run: sudo xcode-select --switch "/Applications/Xcode_${XCODE_VERSION}.app"
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+
+      - name: Install signing files
+        env:
+          P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -base64 32)"
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+
+          printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Keep the existing search list so the system keychains still resolve.
+          keychains=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            keychains+=("${line//\"/}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${keychains[@]}"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          printf '%s' "$PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.provisionprofile"
+          security cms -D -i "$RUNNER_TEMP/profile.provisionprofile" > "$RUNNER_TEMP/profile.plist"
+          uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")"
+          mv "$RUNNER_TEMP/profile.provisionprofile" "$profiles/$uuid.provisionprofile"
+          echo "PROFILE_PATH=$profiles/$uuid.provisionprofile" >> "$GITHUB_ENV"
+
+          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+
+      # Signing settings come from the app target's Release configuration. A provisioning
+      # profile passed here would also apply to the Swift package targets, which fails.
+      - name: Archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >
+          xcodebuild archive
+          -project ForgeInbox.xcodeproj
+          -scheme ForgeInbox
+          -configuration Release
+          -destination 'generic/platform=macOS'
+          -archivePath "$RUNNER_TEMP/ForgeInbox.xcarchive"
+          OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN"
+          MARKETING_VERSION="$VERSION"
+          CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: Export
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cp .github/release/ExportOptions.plist "$options"
+          plutil -replace teamID -string "$TEAM_ID" "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ForgeInbox.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$options"
+
+      # The DMG holds the app and a link to /Applications to drag it onto.
+      - name: Create DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          staging="$RUNNER_TEMP/dmg"
+          dmg="$RUNNER_TEMP/dist/ForgeInbox-$VERSION.dmg"
+          mkdir -p "$staging" "$RUNNER_TEMP/dist"
+          ditto "$RUNNER_TEMP/export/$APP_NAME.app" "$staging/$APP_NAME.app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname "$APP_NAME" -srcfolder "$staging" -format UDZO -ov "$dmg"
+          codesign --sign "Developer ID Application" --keychain "$KEYCHAIN" --timestamp "$dmg"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+
+      # Notarizing the DMG also covers the app inside it.
+      - name: Notarize and staple
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+        run: |
+          auth=(--key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+          result="$(xcrun notarytool submit "$DMG" "${auth[@]}" --wait --timeout 30m --output-format json)"
+          echo "$result"
+          if [ "$(jq -r .status <<< "$result")" != "Accepted" ]; then
+            xcrun notarytool log "$(jq -r .id <<< "$result")" "${auth[@]}"
+            exit 1
+          fi
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+      # Stapling changes the DMG, so the checksum and attestation come after it.
+      - name: Checksum
+        id: checksum
+        run: |
+          cd "$(dirname "$DMG")"
+          name="$(basename "$DMG")"
+          shasum -a 256 "$name" > "$name.sha256"
+          echo "sha256=$(cut -d ' ' -f 1 "$name.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.DMG }}
+
+      - name: Upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+      - name: Clean up signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8" ${PROFILE_PATH:+"$PROFILE_PATH"}
+
+  release:
+    name: publish release
+    needs: signing
+    runs-on: ubuntu-latest
+    environment:
+      name: github
+      url: ${{ steps.publish.outputs.url }}
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - name: Download
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: dist
+
+      - name: Verify attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify dist/*.dmg --repo "$GITHUB_REPOSITORY"
+
+      # Draft, attach the assets, then publish: the order immutable releases require.
+      - name: Publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.signing.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --generate-notes --title "Forge Inbox $VERSION"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "url=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_OUTPUT"
+
+  # Runs in parallel with release, in the homebrew environment, which holds
+  # HOMEBREW_GITHUB_API_TOKEN. Merge its PR once the release is published.
+  brew:
+    needs: signing
+    # A called workflow can't ask for more than its caller grants; brew.yml needs
+    # attestations: read when run by hand.
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/brew.yml
+    with:
+      tag: ${{ github.ref_name }}
+      sha256: ${{ needs.signing.outputs.sha256 }}
