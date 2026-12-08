@@ -110,9 +110,11 @@ struct InboxRow: View {
             Text(verbatim: item.number.map { "\(item.repositoryFullName) #\($0)" } ?? item.repositoryFullName)
             if let account {
                 // The same separator as the details line; the stack's spacing stands in for its spaces.
-                Text(verbatim: "·")
                 if options.showsServiceIcon {
                     ServiceIcon(kind: account.kind, size: 11)
+                        .padding(.leading, 2)
+                } else {
+                    Text(verbatim: "·")
                 }
                 Text(account.kind.displayName)
             }
@@ -155,7 +157,19 @@ struct InboxRow: View {
     }
 }
 
-#Preview {
+#Preview("Service icon") {
+    ForgeInbox.preview(showsServiceIcon: true)
+}
+
+#Preview("Without service icon") {
+    ForgeInbox.preview(showsServiceIcon: false)
+}
+
+// MARK: - Preview support
+
+/// A couple InboxRows with the service icon visible or not.
+@MainActor
+private func preview(showsServiceIcon: Bool) -> some View {
     let account = Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1")
     let items = [
         InboxItem(accountID: account.id, serviceID: "1", repositoryHost: "github.com", repositoryFullName: "rust-lang/cargo",
@@ -168,11 +182,12 @@ struct InboxRow: View {
                   reason: ItemReason(label: "review requested", rawValue: "review_requested"), avatarURLs: [], updatedAt: .now.addingTimeInterval(-600),
                   createdAt: nil, webURL: URL(string: "https://github.com/Azure/azure-sdk-for-rust/pull/2222")!, unread: true),
     ]
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
         ForEach(items) { item in
             InboxRow(item: item, account: account) {}
         }
     }
     .frame(width: 480)
     .padding(.vertical)
+    .environment(\.inboxRowOptions, InboxRowOptions(showsServiceIcon: showsServiceIcon))
 }
