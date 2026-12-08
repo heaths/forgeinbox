@@ -43,12 +43,12 @@ gh attestation verify ForgeInbox-<version>.dmg --repo heaths/forgeinbox
 | ----------------------------- | --------- |
 | GitHub                        | Supported |
 | GitHub Enterprise Server      | Supported |
-| GitLab™                       | Planned   |
+| GitLab™                       | Supported |
 | Gitea                         | Planned   |
 | Forgejo, including [Codeberg] | Planned   |
 | [Tangled]                     | Planned   |
 
-GitLab is a trademark of GitLab Inc.
+GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
 
 ### GitHub
 
@@ -60,6 +60,12 @@ If an organization restricts OAuth app access, notifications from its private re
 
 Forge Inbox's OAuth app is registered on github.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server**, enter your server's host name, and sign in with a classic personal access token with the `notifications` scope.
 
+### GitLab
+
+Forge Inbox shows your GitLab [to-dos][gitlab-todos]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear. Marking an item read marks its to-do done.
+
+Add a GitLab.com or self-managed account with a [personal access token][gitlab-pat]. Give it the `api` scope to mark to-dos done from Forge Inbox, or `read_api` to only see them. For a self-managed instance, choose **Self-managed** and enter your server's address, including any path it's served under.
+
 ## License
 
 Licensed under the [MIT](LICENSE.txt) license.
@@ -68,5 +74,7 @@ Licensed under the [MIT](LICENSE.txt) license.
 [github-classic-token]: https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic
 [Codeberg]: https://codeberg.org
 [latest-release]: https://github.com/heaths/forgeinbox/releases/latest
+[gitlab-pat]: https://docs.gitlab.com/user/profile/personal_access_tokens/
+[gitlab-todos]: https://docs.gitlab.com/user/todos/
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org

@@ -35,6 +35,10 @@ jobs:
         working-directory: Packages/GitHubKit
         run: swift test
 
+      - name: Test GitLabKit
+        working-directory: Packages/GitLabKit
+        run: swift test
+
       # CI has no signing certificate, so build unsigned; the tests use in-memory stores
       # and don't need the app's entitlements.
       - name: Test app

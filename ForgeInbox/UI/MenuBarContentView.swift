@@ -101,29 +101,57 @@ struct MenuBarContentView: View {
         let problems = accountStore.accounts.compactMap { account in
             inbox.accountErrors[account.id].map { (account, $0) }
         }
-        if !problems.isEmpty || inbox.lastError != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(problems, id: \.0.id) { account, message in
-                    Label {
-                        Text(verbatim: "\(account.login): \(message)")
-                    } icon: {
-                        ServiceIcon(kind: account.kind, size: 12)
+        let failure = inbox.lastError
+        let failedLogin = failure.flatMap { failure in accountStore.accounts.first { $0.id == failure.accountID }?.login }
+        let messages = problems.map { "\($0.login): \($1)" } + [failure.map { Self.bannerText(login: failedLogin, message: $0.message) }].compactMap { $0 }
+
+        Group {
+            if !messages.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(problems, id: \.0.id) { account, message in
+                        BannerLine(text: "\(account.login): \(message)")
+                    }
+                    if let failure {
+                        HStack(alignment: .firstTextBaseline) {
+                            BannerLine(text: Self.bannerText(login: failedLogin, message: failure.message))
+                            Spacer()
+                            Button("Dismiss") { inbox.lastError = nil }
+                                .buttonStyle(.borderless)
+                        }
                     }
                 }
-                if let lastError = inbox.lastError {
-                    HStack(alignment: .top) {
-                        Text(verbatim: lastError)
-                        Spacer()
-                        Button("Dismiss") { inbox.lastError = nil }
-                            .buttonStyle(.borderless)
-                    }
-                }
+                .font(.caption)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .systemOrange).opacity(0.25))
+                Divider()
             }
-            .font(.caption)
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .systemYellow).opacity(0.15))
-            Divider()
+        }
+        // The banner appears without focus moving to it, so VoiceOver wouldn't otherwise mention it.
+        .onChange(of: messages) { old, new in
+            for message in new where !old.contains(message) {
+                AccessibilityNotification.Announcement(message).post()
+            }
+        }
+    }
+
+    /// "login: message", or just the message if the account is gone.
+    private static func bannerText(login: String?, message: String) -> String {
+        login.map { "\($0): \(message)" } ?? message
+    }
+}
+
+/// One problem in the banner, led by a warning symbol so it reads as an error at a glance.
+private struct BannerLine: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -138,6 +166,17 @@ private struct InboxListView: View {
 
     @Environment(InboxStore.self) private var inbox
 
+    /// Whether any visible header shows a service logo. If none does, headers drop the icon slot.
+    private var headersShowLogo: Bool {
+        sections.contains { section in
+            switch section.header {
+            case .repository(_, let service?): service.allowsLogo
+            case .account(let account): account.kind.allowsLogo
+            default: false
+            }
+        }
+    }
+
     var body: some View {
         // A ScrollView rather than a List: a plain List pins the top section's header with a
         // divider under it, so it looked unlike the others. The scroll bar appears as set in
@@ -148,7 +187,8 @@ private struct InboxListView: View {
                 ForEach(sections) { section in
                     if let header = section.header {
                         VStack(spacing: 4) {
-                            SectionHeaderView(header: header, showsMarkAllRead: grouping.supportsMarkAllRead) {
+                            SectionHeaderView(header: header, showsMarkAllRead: grouping.supportsMarkAllRead,
+                                              showsServiceIconSlot: headersShowLogo) {
                                 Task { await inbox.markAllRead(in: section, grouping: grouping, filterIsActive: filterIsActive) }
                             }
                             .padding(.horizontal, 6)
@@ -232,27 +272,47 @@ private final class SectionsCache {
     previewWithItems(count: 15)
 }
 
+#Preview("Errors") {
+    previewWithItems(
+        count: 2,
+        accountErrors: ["The server is unavailable (503).", "Bad credentials."],
+        markReadError: "Couldn't mark as read: The request timed out."
+    )
+}
+
 // MARK: - Preview support
 
-/// The whole menu bar window with one account and `count` sample items, sized as in the app.
+/// The whole menu bar window with `count` sample items, sized as in the app.
+///
+/// - Parameters:
+///   - accountErrors: Banner errors in order, one account each: the first belongs to the account
+///     with the items, the rest to extra accounts ("heaths-2", …). Their refreshes fail with them.
+///   - markReadError: If set, shown last in the banner as a failed mark-read.
 @MainActor
-private func previewWithItems(count: Int) -> some View {
+private func previewWithItems(count: Int, accountErrors: [String] = [], markReadError: String? = nil) -> some View {
     let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
-    let account = try! accounts.add(
-        Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"),
-        token: ""
-    )
+    let added = (0..<max(accountErrors.count, 1)).map { index in
+        try! accounts.add(
+            Account(kind: .github, baseURL: URL(string: "https://api.github.com")!,
+                    login: index == 0 ? "heaths" : "heaths-\(index + 1)", userID: "\(index + 1)"),
+            token: ""
+        )
+    }
     let items = (0..<count).map { index in
         let repo = ["cli/cli", "rust-lang/rust", "Azure/azure-sdk-for-rust"][index % 3]
         return InboxItem(
-            accountID: account.id, serviceID: "\(index)", repositoryHost: "github.com", repositoryFullName: repo,
+            accountID: added[index % added.count].id, serviceID: "\(index)", repositoryHost: "github.com", repositoryFullName: repo,
             number: 1000 + index, title: "Sample item \(index + 1)", kind: index.isMultiple(of: 2) ? .issue : .pullRequest,
             state: .open, reason: ItemReason(label: "subscribed", rawValue: "subscribed"), avatarURLs: [],
             updatedAt: .now.addingTimeInterval(Double(-index) * 3600), createdAt: nil,
             webURL: URL(string: "https://github.com/\(repo)")!, unread: true
         )
     }
-    let inbox = InboxStore.preview(accounts: accounts, account: account, items: items)
+    let fetchErrors = Dictionary(uniqueKeysWithValues: zip(added.map(\.id), accountErrors))
+    let inbox = InboxStore.preview(accounts: accounts, items: items, fetchErrors: fetchErrors)
+    if let account = added.first {
+        inbox.lastError = markReadError.map { MarkReadFailure(accountID: account.id, message: $0) }
+    }
     return MenuBarContentView()
         .environment(accounts)
         .environment(inbox)

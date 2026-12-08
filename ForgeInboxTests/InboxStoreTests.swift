@@ -206,3 +206,161 @@ nonisolated struct FakeGitHub: Sendable {
         """
     }
 }
+
+/// Refresh and mark read, driven through a real ``GitLabAdapter`` against a stubbed GitLab.
+@MainActor
+struct GitLabInboxStoreTests {
+    let gitlab = FakeGitLab()
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    let account: Account
+
+    init() throws {
+        account = try accounts.add(Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "alice", userID: "1"), token: "x")
+    }
+
+    func makeStore() -> InboxStore {
+        InboxStore(accounts: accounts, defaults: UserDefaults(suiteName: "GitLabInboxStoreTests-\(UUID().uuidString)")!, session: gitlab.session)
+    }
+
+    @Test func refreshShowsPendingTodos() async {
+        gitlab.todos = [1, 2]
+        let store = makeStore()
+
+        await store.refresh()
+
+        #expect(Set(store.items.map(\.serviceID)) == ["1", "2"])
+        #expect(store.accountErrors.isEmpty)
+        #expect(store.hasNewItems)
+    }
+
+    @Test func markReadMarksTodoDone() async throws {
+        gitlab.todos = [1, 2]
+        let store = makeStore()
+        await store.refresh()
+        let item = try #require(store.items.first { $0.serviceID == "1" })
+
+        await store.markRead(item)
+
+        #expect(gitlab.markedDone == [1])
+        #expect(store.items.map(\.serviceID) == ["2"])
+        #expect(store.lastError == nil)
+    }
+
+    @Test func markAllReadLeavesTodosCreatedSinceTheFetch() async throws {
+        gitlab.todos = [1, 2]
+        let store = makeStore()
+        await store.refresh()
+        // Created on GitLab after the list was fetched.
+        gitlab.todos = [1, 2, 3]
+
+        let section = try #require(sections(for: store.items, accounts: [account.id: account], grouping: .account).first)
+        await store.markAllRead(in: section, grouping: .account, filterIsActive: false)
+
+        #expect(Set(gitlab.markedDone) == [1, 2])
+        #expect(gitlab.todos == [3])
+        #expect(!gitlab.bulkMarkedDone)
+    }
+
+    @Test func markReadRestoresItemWhenScopeIsMissing() async throws {
+        gitlab.todos = [1]
+        gitlab.markDoneStatus = 403
+        let store = makeStore()
+        await store.refresh()
+        let item = try #require(store.items.first)
+
+        await store.markRead(item)
+
+        #expect(store.items.map(\.serviceID) == ["1"])
+        #expect(store.lastError?.accountID == account.id)
+        #expect(store.lastError?.message.contains("api") == true)
+    }
+}
+
+/// Serves `GET /api/v4/todos` from ``todos`` and `POST /api/v4/todos/{id}/mark_as_done`;
+/// every other request gets a 404.
+nonisolated struct FakeGitLab: Sendable {
+    /// A session whose GitLab requests this fake answers.
+    let session: URLSession
+
+    private struct State {
+        var todos: [Int] = []
+        var markedDone: [Int] = []
+        var bulkMarkedDone = false
+        var markDoneStatus = 201
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// The pending to-do IDs to return.
+    var todos: [Int] {
+        get { state.withLock { $0.todos } }
+        nonmutating set { state.withLock { $0.todos = newValue } }
+    }
+
+    /// The to-dos marked done one at a time, in order.
+    var markedDone: [Int] {
+        state.withLock { $0.markedDone }
+    }
+
+    /// Whether the mark-all endpoint was called.
+    var bulkMarkedDone: Bool {
+        state.withLock { $0.bulkMarkedDone }
+    }
+
+    /// The status marking one to-do done returns; 403 sends GitLab's `insufficient_scope` body.
+    var markDoneStatus: Int {
+        get { state.withLock { $0.markDoneStatus } }
+        nonmutating set { state.withLock { $0.markDoneStatus = newValue } }
+    }
+
+    init() {
+        let state = state
+        session = StubURLProtocol.makeSession { request in
+            let path = request.url?.path ?? ""
+            let json = ["Content-Type": "application/json"]
+
+            if request.httpMethod == "GET", path == "/api/v4/todos" {
+                let ids = state.withLock { $0.todos }
+                let body = "[" + ids.map(Self.todo(id:)).joined(separator: ",") + "]"
+                return (.stub(request, headers: json), Data(body.utf8))
+            }
+            if request.httpMethod == "POST", path == "/api/v4/todos/mark_as_done" {
+                state.withLock { $0.bulkMarkedDone = true; $0.todos = [] }
+                return (.stub(request, status: 204), Data())
+            }
+            if request.httpMethod == "POST", path.hasSuffix("/mark_as_done"),
+               let id = Int(path.split(separator: "/").dropLast().last ?? "") {
+                let status = state.withLock { state in
+                    if state.markDoneStatus == 201 {
+                        state.markedDone.append(id)
+                        state.todos.removeAll { $0 == id }
+                    }
+                    return state.markDoneStatus
+                }
+                let body = status == 403
+                    ? #"{"error":"insufficient_scope","error_description":"The request requires higher privileges than provided by the access token.","scope":"api"}"#
+                    : "{}"
+                return (.stub(request, status: status, headers: json), Data(body.utf8))
+            }
+            return (.stub(request, status: 404, headers: json), Data(#"{"message":"404 Not found"}"#.utf8))
+        }
+    }
+
+    private static func todo(id: Int) -> String {
+        """
+        {
+          "id": \(id),
+          "project": { "id": 2, "name": "cli", "path_with_namespace": "gitlab-org/cli" },
+          "author": { "id": 1, "username": "root", "name": "Administrator", "avatar_url": null },
+          "action_name": "mentioned",
+          "target_type": "Issue",
+          "target": { "id": \(id), "iid": \(id), "title": "Issue \(id)", "state": "opened" },
+          "target_url": "https://gitlab.com/gitlab-org/cli/-/issues/\(id)",
+          "body": "Issue \(id)",
+          "state": "pending",
+          "created_at": "2026-12-01T10:00:00.000Z",
+          "updated_at": "2026-12-01T10:00:00.000Z"
+        }
+        """
+    }
+}

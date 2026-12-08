@@ -1,5 +1,6 @@
 import Foundation
 import GitHubKit
+import GitLabKit
 import Observation
 
 /// Every account's current items, plus refresh and mark-read actions for the UI.
@@ -20,7 +21,7 @@ final class InboxStore {
     private(set) var accountErrors: [Account.ID: String] = [:]
 
     /// The latest mark-read failure, until dismissed.
-    var lastError: String?
+    var lastError: MarkReadFailure?
 
     // Ignored because views observe ``items``, which follows it.
     @ObservationIgnored private var itemsByAccount: [Account.ID: [InboxItem]] = [:] {
@@ -168,9 +169,14 @@ final class InboxStore {
         case .github:
             return GitHubAdapter(account: account, session: session) {
                 guard let token = try credentials.token(for: id) else { throw CredentialError.missingToken }
-                return AccessToken(token)
+                return GitHubKit.AccessToken(token)
             }
-        case .gitlab, .gitea, .forgejo, .codeberg, .tangled:
+        case .gitlab:
+            return GitLabAdapter(account: account, session: session) {
+                guard let token = try credentials.token(for: id) else { throw CredentialError.missingToken }
+                return GitLabKit.AccessToken(token)
+            }
+        case .gitea, .forgejo, .codeberg, .tangled:
             return nil
         }
     }
@@ -238,7 +244,10 @@ final class InboxStore {
                 // Put back anything a refresh hasn't already brought back.
                 let present = Set(itemsByAccount[accountID, default: []].map(\.id))
                 itemsByAccount[accountID, default: []] += byAccount[accountID, default: []].filter { !present.contains($0.id) }
-                lastError = String(localized: "Couldn't mark as read: \(message)", comment: "Inbox error; the argument is the underlying error message.")
+                lastError = MarkReadFailure(
+                    accountID: accountID,
+                    message: String(localized: "Couldn't mark as read: \(message)", comment: "Inbox error; the argument is the underlying error message.")
+                )
             }
         }
     }
@@ -247,6 +256,14 @@ final class InboxStore {
         case fetched(FetchResult)
         case failure(String, retryAfter: Duration?)
     }
+}
+
+/// A mark-read that failed, and the account it failed for.
+struct MarkReadFailure: Equatable {
+    /// The account whose items couldn't be marked read.
+    let accountID: Account.ID
+    /// Why, e.g. "Couldn't mark as read: The GitLab token needs the api scope."
+    let message: String
 }
 
 /// What one account's refresh did, for ``PollEngine`` to time the next one.
@@ -261,29 +278,44 @@ nonisolated enum RefreshOutcome: Equatable, Sendable {
 // MARK: - Previews
 
 extension InboxStore {
-    /// A store already holding `items` for `account`, for SwiftUI previews.
+    /// A store already holding `items` for `accounts`' accounts, for SwiftUI previews.
     ///
-    /// Its adapter returns the same items on every refresh and never touches the network.
-    static func preview(accounts: AccountStore, account: Account, items: [InboxItem]) -> InboxStore {
+    /// Each account's adapter returns its items on every refresh and never touches the network.
+    /// - Parameter fetchErrors: Errors shown per account; those accounts' refreshes fail with them.
+    static func preview(accounts: AccountStore, items: [InboxItem], fetchErrors: [Account.ID: String] = [:]) -> InboxStore {
         let store = InboxStore(accounts: accounts)
-        store.adapters[account.id] = PreviewAdapter(account: account, items: items)
-        store.itemsByAccount[account.id] = items
+        let itemsByAccount = Dictionary(grouping: items, by: \.accountID)
+        for account in accounts.accounts {
+            let items = itemsByAccount[account.id, default: []]
+            store.adapters[account.id] = PreviewAdapter(account: account, items: items, fetchError: fetchErrors[account.id])
+            store.itemsByAccount[account.id] = items
+            store.accountErrors[account.id] = fetchErrors[account.id]
+        }
         return store
     }
 
     private actor PreviewAdapter: ForgeAdapter {
         let account: Account
         let items: [InboxItem]
+        let fetchError: String?
         nonisolated let capabilities: AdapterCapabilities = []
 
-        init(account: Account, items: [InboxItem]) {
+        init(account: Account, items: [InboxItem], fetchError: String?) {
             self.account = account
             self.items = items
+            self.fetchError = fetchError
         }
 
-        func fetch() async throws -> FetchResult { FetchResult(items: items, changed: false, nextPollAfter: nil) }
+        func fetch() async throws -> FetchResult {
+            if let fetchError { throw PreviewError(errorDescription: fetchError) }
+            return FetchResult(items: items, changed: false, nextPollAfter: nil)
+        }
         func markRead(_ item: InboxItem) async throws {}
         func markAllRead() async throws {}
         func markRepositoryRead(fullName: String) async throws {}
+    }
+
+    private struct PreviewError: LocalizedError {
+        let errorDescription: String?
     }
 }

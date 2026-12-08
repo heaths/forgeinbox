@@ -109,11 +109,11 @@ struct InboxRow: View {
         HStack(spacing: 4) {
             Text(verbatim: item.number.map { "\(item.repositoryFullName) #\($0)" } ?? item.repositoryFullName)
             if let account {
-                // The same separator as the details line; the stack's spacing stands in for its spaces.
-                if options.showsServiceIcon {
+                if options.showsServiceIcon && account.kind.allowsLogo {
                     ServiceIcon(kind: account.kind, size: 11)
                         .padding(.leading, 2)
                 } else {
+                    // The same separator as the details line; the stack's spacing stands in for its spaces.
                     Text(verbatim: "·")
                 }
                 Text(account.kind.displayName)

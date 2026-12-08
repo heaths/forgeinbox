@@ -4,6 +4,9 @@ import SwiftUI
 struct SectionHeaderView: View {
     let header: InboxSectionHeader
     let showsMarkAllRead: Bool
+    /// Whether to keep the service icon slot. Drop it when no visible header has a logo,
+    /// so there's no empty gutter.
+    var showsServiceIconSlot = true
     let onMarkAllRead: () -> Void
 
     var body: some View {
@@ -28,10 +31,10 @@ struct SectionHeaderView: View {
     private var label: some View {
         switch header {
         case .repository(let fullName, let service):
-            if let service { ServiceIcon(kind: service, size: 13) }
+            if let service, showsServiceIconSlot { ServiceIcon(kind: service, size: 13) }
             Text(verbatim: fullName)
         case .account(let account):
-            ServiceIcon(kind: account.kind, size: 13)
+            if showsServiceIconSlot { ServiceIcon(kind: account.kind, size: 13) }
             Text(account.kind.displayName)
             Text(verbatim: account.login)
                 .foregroundStyle(.secondary)
