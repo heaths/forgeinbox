@@ -18,6 +18,9 @@ nonisolated enum InboxGrouping: String, CaseIterable, Identifiable, Sendable {
 
     /// Whether group headers offer Mark All Read.
     var supportsMarkAllRead: Bool { self == .repository || self == .account }
+
+    /// Whether group headers show the service, so rows needn't repeat it.
+    var headerShowsService: Bool { self == .repository || self == .account }
 }
 
 /// How the inbox sorts items.

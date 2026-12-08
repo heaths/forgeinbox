@@ -20,6 +20,9 @@ struct MenuBarContentView: View {
     // The tallest the window grows before the list scrolls; updated each time the window opens.
     @State private var maxHeight = Self.maxHeightForCurrentScreen()
 
+    // Keeps the last grouped sections, since the window redraws for many other reasons.
+    @State private var sectionsCache = SectionsCache()
+
     var body: some View {
         VStack(spacing: 0) {
             banners
@@ -49,14 +52,11 @@ struct MenuBarContentView: View {
         }
     }
 
-    private var accountsByID: [Account.ID: Account] {
-        Dictionary(uniqueKeysWithValues: accountStore.accounts.map { ($0.id, $0) })
-    }
-
     @ViewBuilder
     private var content: some View {
-        let accounts = accountsByID
-        let grouped = sections(for: inbox.items, accounts: accounts, grouping: grouping, sort: sort, filter: filter)
+        let (grouped, accounts) = sectionsCache.grouped(
+            items: inbox.items, accounts: accountStore.accounts, grouping: grouping, sort: sort, filter: filter
+        )
 
         if accountStore.accounts.isEmpty {
             noAccounts
@@ -139,45 +139,77 @@ private struct InboxListView: View {
     @Environment(InboxStore.self) private var inbox
 
     var body: some View {
-        // Re-render every minute so relative times like "5 minutes ago" stay current.
-        TimelineView(.everyMinute) { _ in
-            // A ScrollView rather than a List: a plain List pins the top section's header with a
-            // divider under it, so it looked unlike the others. The scroll bar appears as set in
-            // System Settings > Appearance.
-            ScrollView {
-                // Lazy, so rows are only built as they scroll into view.
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(sections) { section in
-                        if let header = section.header {
-                            VStack(spacing: 4) {
-                                SectionHeaderView(header: header, showsMarkAllRead: grouping.supportsMarkAllRead) {
-                                    Task { await inbox.markAllRead(in: section, grouping: grouping, filterIsActive: filterIsActive) }
-                                }
-                                .padding(.horizontal, 6)
-                                Divider()
+        // A ScrollView rather than a List: a plain List pins the top section's header with a
+        // divider under it, so it looked unlike the others. The scroll bar appears as set in
+        // System Settings > Appearance.
+        ScrollView {
+            // Lazy, so rows are only built as they scroll into view.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(sections) { section in
+                    if let header = section.header {
+                        VStack(spacing: 4) {
+                            SectionHeaderView(header: header, showsMarkAllRead: grouping.supportsMarkAllRead) {
+                                Task { await inbox.markAllRead(in: section, grouping: grouping, filterIsActive: filterIsActive) }
                             }
-                            // Space above every header separates it from the group before.
-                            .padding(.top, 12)
-                            .padding(.bottom, 2)
+                            .padding(.horizontal, 6)
+                            Divider()
                         }
+                        // Space above every header separates it from the group before.
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+                    }
 
-                        ForEach(section.items) { item in
-                            InboxRow(
-                                item: item,
-                                account: accounts[item.accountID],
-                                showsAccount: grouping != .account,
-                                sort: sort
-                            ) {
-                                Task { await inbox.markRead(item) }
-                            }
+                    ForEach(section.items) { item in
+                        InboxRow(
+                            item: item,
+                            account: accounts[item.accountID]
+                        ) {
+                            Task { await inbox.markRead(item) }
                         }
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
-                .animation(.default, value: sections)
             }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+            .animation(.default, value: sections)
+            .environment(\.inboxRowOptions, InboxRowOptions(
+                showsServiceIcon: !grouping.headerShowsService,
+                showsAccount: grouping != .account,
+                sort: sort
+            ))
         }
+    }
+}
+
+/// Remembers the last grouped sections and returns them again while the inputs are unchanged.
+///
+/// A class kept in `@State`, so updating it while drawing doesn't trigger another redraw.
+private final class SectionsCache {
+    private struct Inputs: Equatable {
+        let items: [InboxItem]
+        let accounts: [Account]
+        let grouping: InboxGrouping
+        let sort: InboxSort
+        let filter: InboxFilter
+    }
+
+    private var inputs: Inputs?
+    private var cached: (sections: [InboxSection], accounts: [Account.ID: Account]) = ([], [:])
+
+    /// The grouped sections and accounts by ID, computed again only when an input changed.
+    ///
+    /// Comparing is cheap while nothing changed: arrays that share storage are equal without
+    /// comparing elements, and the store keeps the same arrays until they change.
+    func grouped(
+        items: [InboxItem], accounts: [Account], grouping: InboxGrouping, sort: InboxSort, filter: InboxFilter
+    ) -> (sections: [InboxSection], accounts: [Account.ID: Account]) {
+        let current = Inputs(items: items, accounts: accounts, grouping: grouping, sort: sort, filter: filter)
+        if current != inputs {
+            let byID = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
+            cached = (sections(for: items, accounts: byID, grouping: grouping, sort: sort, filter: filter), byID)
+            inputs = current
+        }
+        return cached
     }
 }
 

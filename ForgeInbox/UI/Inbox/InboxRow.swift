@@ -1,18 +1,34 @@
 import AppKit
 import SwiftUI
 
+/// How inbox rows show their details, which depends on the list's grouping and sort.
+///
+/// Set with `.environment(\.inboxRowOptions, ...)` on the list, not passed to each row: rows a
+/// lazy stack has already built don't get new parameters while their item is unchanged, but they
+/// do see environment changes.
+struct InboxRowOptions: Equatable {
+    /// Whether to show the service's icon, which is redundant when the group header shows it.
+    var showsServiceIcon = true
+    /// Whether to show the account login, which is redundant when grouped by account.
+    var showsAccount = true
+    /// The list's sort, which picks the date the row shows.
+    var sort: InboxSort = .updatedDescending
+}
+
+extension EnvironmentValues {
+    /// Display options for every ``InboxRow`` in this view.
+    @Entry var inboxRowOptions = InboxRowOptions()
+}
+
 /// One inbox item: repository line, title and details, with avatars at the trailing edge.
 ///
 /// The whole row opens the item. While hovered, the avatars give way to a Mark as Read button.
 struct InboxRow: View {
     let item: InboxItem
     let account: Account?
-    /// Whether to show the service and account, which are redundant when grouped by account.
-    let showsAccount: Bool
-    /// The list's sort, which picks the date the row shows.
-    var sort: InboxSort = .updatedDescending
     let onMarkRead: () -> Void
 
+    @Environment(\.inboxRowOptions) private var options
     @Environment(\.openURL) private var openURL
     @State private var isHovering = false
 
@@ -92,9 +108,12 @@ struct InboxRow: View {
     private var repositoryLine: some View {
         HStack(spacing: 4) {
             Text(verbatim: item.number.map { "\(item.repositoryFullName) #\($0)" } ?? item.repositoryFullName)
-            if showsAccount, let account {
-                ServiceIcon(kind: account.kind, size: 11)
-                    .padding(.leading, 4)
+            if let account {
+                // The same separator as the details line; the stack's spacing stands in for its spaces.
+                Text(verbatim: "·")
+                if options.showsServiceIcon {
+                    ServiceIcon(kind: account.kind, size: 11)
+                }
                 Text(account.kind.displayName)
             }
         }
@@ -105,17 +124,20 @@ struct InboxRow: View {
 
     private var detailsLine: some View {
         // Join only the parts that exist, so there are no stray separators.
-        let parts = [showsAccount ? account?.login : nil, item.reason?.label].compactMap { $0 }
+        let parts = [options.showsAccount ? account?.login : nil, item.reason?.label].compactMap { $0 }
         let prefix = parts.isEmpty ? "" : parts.joined(separator: " · ") + " · "
-        return (Text(verbatim: prefix) + dateText)
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .lineLimit(1)
+        // Redraw just this line every minute so "5 minutes ago" stays current, not the whole list.
+        return TimelineView(.everyMinute) { _ in
+            (Text(verbatim: prefix) + dateText)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
     }
 
     /// The date the list is sorted by, labeled. Items without a created date show when they were modified.
     private var dateText: Text {
-        if sort == .createdDescending, let createdAt = item.createdAt {
+        if options.sort == .createdDescending, let createdAt = item.createdAt {
             return Text("created \(createdAt, format: .relative(presentation: .named))",
                         comment: "Inbox row: when the item was created, e.g. \"created 3 days ago\".")
         }
@@ -148,7 +170,7 @@ struct InboxRow: View {
     ]
     VStack(spacing: 0) {
         ForEach(items) { item in
-            InboxRow(item: item, account: account, showsAccount: true) {}
+            InboxRow(item: item, account: account) {}
         }
     }
     .frame(width: 480)

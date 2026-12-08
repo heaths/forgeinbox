@@ -8,7 +8,10 @@ import Observation
 @Observable
 final class InboxStore {
     /// All accounts' items, unsorted. Use ``sections(for:accounts:grouping:sort:filter:)`` to display them.
-    var items: [InboxItem] { itemsByAccount.values.flatMap { $0 } }
+    ///
+    /// Stored rather than computed, so reading it doesn't build a new array each time, and an
+    /// unchanged list compares equal at once (arrays sharing storage skip comparing elements).
+    private(set) var items: [InboxItem] = []
 
     /// Whether a refresh is running.
     private(set) var isRefreshing = false
@@ -19,7 +22,10 @@ final class InboxStore {
     /// The latest mark-read failure, until dismissed.
     var lastError: String?
 
-    private var itemsByAccount: [Account.ID: [InboxItem]] = [:]
+    // Ignored because views observe ``items``, which follows it.
+    @ObservationIgnored private var itemsByAccount: [Account.ID: [InboxItem]] = [:] {
+        didSet { items = itemsByAccount.values.flatMap { $0 } }
+    }
     @ObservationIgnored private var adapters: [Account.ID: any ForgeAdapter] = [:]
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let defaults: UserDefaults
