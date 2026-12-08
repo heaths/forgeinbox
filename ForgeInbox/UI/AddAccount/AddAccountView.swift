@@ -4,36 +4,58 @@ import SwiftUI
 
 /// The Add Account window.
 ///
-/// Only GitHub is offered for now. Other services join as their adapters land, each with
-/// its own trademark rules for how its name appears (see the plan's Branding section).
+/// Offers GitHub and GitLab. Other services join as their adapters land, each with its own
+/// trademark rules for how its name appears (see the plan's Branding section).
 struct AddAccountView: View {
     @Environment(PollEngine.self) private var pollEngine
     @Environment(\.dismissWindow) private var dismissWindow
 
     private let accountStore: AccountStore
-    @State private var model: AddGitHubAccountModel
+    @State private var service: ForgeKind = .github
+    @State private var gitHubModel: AddGitHubAccountModel
+    @State private var gitLabModel: AddGitLabAccountModel
 
-    /// Takes the store directly, not from the environment, so the model exists before the
+    /// Takes the store directly, not from the environment, so the models exist before the
     /// window first measures its content. An empty first layout made the window too small.
     init(accountStore: AccountStore) {
         self.accountStore = accountStore
-        _model = State(initialValue: AddGitHubAccountModel(accounts: accountStore))
+        _gitHubModel = State(initialValue: AddGitHubAccountModel(accounts: accountStore))
+        _gitLabModel = State(initialValue: AddGitLabAccountModel(accounts: accountStore))
     }
 
     var body: some View {
-        AddGitHubAccountForm(model: model) { close() }
-            // A grouped form scrolls, so it can't tell the window how tall to be. Give the
-            // window a minimum that fits the form; it can still grow if the user resizes it.
-            .frame(minWidth: 440, minHeight: 380)
-            // Start fresh each time the window opens, so old input doesn't linger.
-            .onAppear { model = AddGitHubAccountModel(accounts: accountStore) }
-            .onDisappear { model.cancel() }
-            .onChange(of: model.phase) { _, phase in
-            if case .finished = phase {
-                Task { await pollEngine.poll(.accountsChanged) }
-                close()
+        Group {
+            switch service {
+            case .gitlab:
+                AddGitLabAccountForm(model: gitLabModel, service: $service) { close() }
+            default:
+                AddGitHubAccountForm(model: gitHubModel, service: $service) { close() }
             }
         }
+        // A grouped form scrolls, so it can't tell the window how tall to be. Give the
+        // window a minimum that fits the form; it can still grow if the user resizes it.
+        .frame(minWidth: 440, minHeight: 380)
+        // Start fresh each time the window opens, so old input doesn't linger.
+        .onAppear {
+            service = .github
+            gitHubModel = AddGitHubAccountModel(accounts: accountStore)
+            gitLabModel = AddGitLabAccountModel(accounts: accountStore)
+        }
+        .onDisappear {
+            gitHubModel.cancel()
+            gitLabModel.cancel()
+        }
+        .onChange(of: gitHubModel.phase) { _, phase in
+            if case .finished = phase { finish() }
+        }
+        .onChange(of: gitLabModel.phase) { _, phase in
+            if case .finished = phase { finish() }
+        }
+    }
+
+    private func finish() {
+        Task { await pollEngine.poll(.accountsChanged) }
+        close()
     }
 
     private func close() {
@@ -41,20 +63,31 @@ struct AddAccountView: View {
     }
 }
 
+/// Chooses the service to add.
+///
+/// GitLab appears as text only, with ™ at this, its most prominent mention; its trademark
+/// statement is in the GitLab form.
+private struct ServicePicker: View {
+    @Binding var service: ForgeKind
+
+    var body: some View {
+        Picker("Service", selection: $service) {
+            Text(verbatim: "GitHub").tag(ForgeKind.github)
+            Text(verbatim: "GitLab™").tag(ForgeKind.gitlab)
+        }
+    }
+}
+
 private struct AddGitHubAccountForm: View {
     @Bindable var model: AddGitHubAccountModel
+    @Binding var service: ForgeKind
     let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    LabeledContent("Service") {
-                        HStack(spacing: 6) {
-                            ServiceIcon(kind: .github, size: 16)
-                            Text(verbatim: "GitHub")
-                        }
-                    }
+                    ServicePicker(service: $service)
                     Picker("Host", selection: $model.host) {
                         Text(verbatim: "GitHub.com").tag(AddGitHubAccountModel.Host.dotcom)
                         Text(verbatim: "GitHub Enterprise Server").tag(AddGitHubAccountModel.Host.enterprise)
@@ -174,10 +207,110 @@ private struct DeviceCodeView: View {
     }
 }
 
-#Preview {
+/// Adds a GitLab.com or self-managed GitLab account with a personal access token.
+private struct AddGitLabAccountForm: View {
+    @Bindable var model: AddGitLabAccountModel
+    @Binding var service: ForgeKind
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ServicePicker(service: $service)
+                    Picker("Host", selection: $model.host) {
+                        Text(verbatim: "GitLab.com").tag(AddGitLabAccountModel.Host.dotcom)
+                        Text("Self-managed", comment: "A GitLab instance the user's organization hosts.").tag(AddGitLabAccountModel.Host.selfManaged)
+                    }
+                    if model.host == .selfManaged {
+                        TextField("Server", text: $model.server, prompt: Text(verbatim: "gitlab.example.com"))
+                    }
+                } footer: {
+                    Text("Forge Inbox shows your GitLab to-dos: mentions, assignments, review requests and similar items aimed at you, not all activity.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Section {
+                    SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste a personal access token"))
+                    Text("Use the api scope to mark to-dos done from Forge Inbox, or read_api to only see them.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    if let url = model.newTokenURL {
+                        Link("Create a personal access token on GitLab", destination: url)
+                            .font(.callout)
+                    }
+                }
+
+                if let errorMessage = model.errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                } footer: {
+                    // Required near the first or most prominent mention of the name.
+                    Text(verbatim: "GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.")
+                        .font(.footnote)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .formStyle(.grouped)
+            .disabled(model.phase != .editing)
+
+            buttons
+                .padding(20)
+        }
+    }
+
+    /// A tooltip saying what's needed before the account can be added, or none when it can be.
+    private var disabledReason: Text {
+        if model.canSubmit { return Text(verbatim: "") }
+        if model.apiBaseURL == nil {
+            return Text("Enter your GitLab server.")
+        }
+        return Text("Paste a personal access token first.")
+    }
+
+    private var buttons: some View {
+        HStack {
+            if model.phase == .verifying {
+                ProgressView().controlSize(.small)
+            }
+            Spacer()
+            Button("Cancel") {
+                if model.phase == .editing {
+                    onCancel()
+                } else {
+                    model.cancel()
+                }
+            }
+            .keyboardShortcut(.cancelAction)
+            Button("Add Account") {
+                model.submit()
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!model.canSubmit)
+            .help(disabledReason)
+        }
+    }
+}
+
+#Preview("GitHub") {
     // An in-memory store keeps the preview away from iCloud and the Keychain.
-    AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials()))) {}
+    AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())),
+                         service: .constant(.github)) {}
         .frame(width: 460, height: 420)
+}
+
+#Preview("GitLab") {
+    AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())),
+                         service: .constant(.gitlab)) {}
+        .frame(width: 460, height: 520)
 }
 
 private nonisolated final class PreviewSettings: SyncedSettingsStore, @unchecked Sendable {

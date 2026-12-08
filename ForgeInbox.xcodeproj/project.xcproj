@@ -14,6 +14,9 @@
     {
       "kind": "local",
       "path": "Packages/GitHubKit",
+    }, {
+      "kind": "local",
+      "path": "Packages/GitLabKit",
     },
   ],
   "files": [
@@ -43,6 +46,9 @@
       "package-product-members": [
         {
           "product-name": "GitHubKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "GitLabKit",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

@@ -23,4 +23,15 @@ nonisolated enum ForgeKind: String, Codable, CaseIterable, Sendable {
         case .tangled: "Tangled"
         }
     }
+
+    /// Whether the service's logo may appear in the UI.
+    ///
+    /// GitLab's trademark guidelines forbid its logo in third-party UIs, and Forgejo's logo
+    /// license hasn't been found. Those services show their name only, with no substitute glyph.
+    var allowsLogo: Bool {
+        switch self {
+        case .gitlab, .forgejo: false
+        case .github, .gitea, .codeberg, .tangled: true
+        }
+    }
 }
