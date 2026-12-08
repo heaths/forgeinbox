@@ -8,6 +8,12 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). GitHub OAuth App (device
 - Project file is `ForgeInbox.xcodeproj/project.xcproj` (new text format). Don't hand-edit; use Xcode MCP build-setting tools. Package links and target add/remove: ask user to do in Xcode.
 - Folders under `ForgeInbox/`, `ForgeInboxTests/` are synchronized: new files auto-join targets.
 
+## Release/CI
+- Human docs (flow, secrets, renewals): `CONTRIBUTING.md`; keep it in sync when workflows, env names, vars or secrets change.
+- `v*` tag → `release.yml`: test (calls `test.yml`) → signing (env `signing`) → release (env `github`) ∥ brew (calls `brew.yml`, env `homebrew`). Version from tag, build number from run number.
+- Release config: manual Developer ID signing on the app target only; never pass signing/profile settings to `xcodebuild` (they hit package targets).
+- Runner label `xcode-27` (also in `.github/actionlint.yaml`); Xcode path hard-coded in `test.yml`, `vars.XCODE_VERSION` in release. Pin actions to commit SHAs.
+
 ## Layout
 - `ForgeInbox/App/` entry point, MenuBarExtra, DI wiring.
 - `ForgeInbox/Models/` InboxItem, Account, ForgeKind, ItemKind/State/Reason.

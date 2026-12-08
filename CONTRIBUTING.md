@@ -1,0 +1,202 @@
+# Contributing to Forge Inbox
+
+## Requirements
+
+- **macOS 27** or later. The app runs on macOS Sequoia 15.6 or later, but the tests target macOS 27.
+- **Xcode 27.2** or later. The project uses Xcode 27's text project format, which older versions can't open.
+
+Open `ForgeInbox.xcodeproj` and run the **ForgeInbox** scheme. Debug builds sign automatically with your own team, so no certificates are needed for everyday development.
+
+## Testing
+
+Run the app's tests in Xcode with **Product > Test** (⌘U), or from the command line:
+
+```bash
+xcodebuild test -project ForgeInbox.xcodeproj -scheme ForgeInbox -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+```
+
+Each package under `Packages/` has its own tests:
+
+```bash
+cd Packages/GitHubKit
+swift test
+```
+
+The [test workflow](.github/workflows/test.yml) runs both for every push and pull request to `main`.
+
+## Releasing
+
+Pushing a `v*` tag builds, signs, notarizes, and publishes a release, then opens a pull request to update the Homebrew cask:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The version comes from the tag (`v0.2.0` becomes `0.2.0`) and the build number from the run number, so the project doesn't change for each release. Once the release is published, merge the cask pull request on [heaths/homebrew-tap](https://github.com/heaths/homebrew-tap/pulls).
+
+To retry a failed release, run the [release workflow](.github/workflows/release.yml) from the Actions tab with **Use workflow from** set to the tag. To update the cask for an existing release, run the [brew workflow](.github/workflows/brew.yml) by hand with the tag.
+
+### How it flows
+
+```mermaid
+flowchart TD
+    tag(["git push origin v*"]) --> release
+
+    subgraph release["release.yml"]
+        test["test<br/>calls test.yml"]
+        signing["signing<br/>environment: signing"]
+        publish["release<br/>environment: github"]
+        brew["brew<br/>calls brew.yml"]
+        test -->|tests pass| signing
+        signing -->|DMG and .sha256 artifact| publish
+        signing -->|sha256 output| brew
+    end
+
+    subgraph brewyml["brew.yml"]
+        bump["bump-cask<br/>environment: homebrew"]
+    end
+
+    brew --> bump
+    apple[("Apple notary service")] <-->|notarize and staple| signing
+    publish -->|draft, upload, publish| gh[("GitHub Release<br/>ForgeInbox-version.dmg")]
+    bump -->|pull request| tap[("heaths/homebrew-tap<br/>Casks/forge-inbox.rb")]
+    manual(["Run brew.yml by hand"]) -.->|downloads and verifies DMG| bump
+```
+
+- **test** runs the same tests as pull requests, so a tag on a failing commit can't ship.
+- **signing** runs on the `xcode-27` runner. It imports the certificate into a temporary keychain, archives and exports the app with [ExportOptions.plist](.github/release/ExportOptions.plist), packages and signs `ForgeInbox-<version>.dmg`, notarizes and staples it, then attests its build provenance. Only this job can read the Apple secrets, and it deletes them when it's done.
+- **release** verifies the attestation, then creates a draft release with the DMG and checksum and publishes it, the order immutable releases require.
+- **brew** runs alongside **release** and opens a pull request on the tap with the new version and checksum. Run by hand, it downloads the published DMG and verifies its attestation instead.
+
+### Environments, variables, and secrets
+
+All of these are on the repository under **Settings > Environments**. There are no repository-level secrets or variables.
+
+| Environment | Used by | What it is |
+| --- | --- | --- |
+| `signing` | release.yml `signing` | Holds everything Apple. Restricted to `v*` tags. |
+| `github` | release.yml `release` | Gates publishing the release. Restricted to `v*` tags. Holds nothing; publishes with `GITHUB_TOKEN`. |
+| `homebrew` | brew.yml `bump-cask` | Holds the tap token. No tag rule, so brew.yml can run by hand for any tag. |
+
+| Name | Kind | Environment | Used by | What it is |
+| --- | --- | --- | --- | --- |
+| `XCODE_VERSION` | Variable | `signing` | Select Xcode | Xcode to build with, e.g. `27.2`. Selects `/Applications/Xcode_<version>.app` on the runner. |
+| `APPLE_TEAM_ID` | Variable | `signing` | Export | Apple Developer Team ID (`R959G63ZF6`), written into ExportOptions.plist. |
+| `ASC_KEY_ID` | Variable | `signing` | Notarize | Key ID of the App Store Connect API key. |
+| `ASC_ISSUER_ID` | Variable | `signing` | Notarize | Issuer ID shown above the App Store Connect API keys list. |
+| `DEVELOPER_ID_P12_BASE64` | Secret | `signing` | Install signing files | `DeveloperID.p12` (Developer ID Application certificate and private key), base64-encoded. |
+| `DEVELOPER_ID_P12_PASSWORD` | Secret | `signing` | Install signing files | Password set when the `.p12` was exported. |
+| `PROVISIONING_PROFILE_BASE64` | Secret | `signing` | Install signing files | `ForgeInbox Developer ID` provisioning profile for `dev.heaths.ForgeInbox`, base64-encoded. Needed for the keychain-access-groups entitlement. |
+| `ASC_API_KEY_P8` | Secret | `signing` | Notarize | Contents of `AuthKey_<KEYID>.p8`, the App Store Connect API key (Developer role) that notarytool uses. |
+| `HOMEBREW_GITHUB_API_TOKEN` | Secret | `homebrew` | Checkout tap, open PR | Token that can push branches and open pull requests on heaths/homebrew-tap. |
+
+The signing identity (`Developer ID Application`) and profile name (`ForgeInbox Developer ID`) are fixed in the app target's Release settings and ExportOptions.plist, so they aren't variables. The tap and cask name are constants in brew.yml.
+
+### Maintenance
+
+What expires, and roughly when:
+
+| What | Expires | Affects |
+| --- | --- | --- |
+| Apple Developer Program membership | Yearly | Signing and notarization stop working if it lapses. Renew at [developer.apple.com/account](https://developer.apple.com/account). |
+| Developer ID Application certificate | About every 5 years | `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`, and the profile. Apps already signed and notarized keep working. |
+| Developer ID provisioning profile | With the certificate; check with the command below | `PROVISIONING_PROFILE_BASE64`. Also regenerate it after renewing the certificate or adding a capability such as iCloud. |
+| App Store Connect API key | Doesn't expire | `ASC_API_KEY_P8`, `ASC_KEY_ID`. Replace it only if it leaks or is revoked. |
+| `HOMEBREW_GITHUB_API_TOKEN` | Whenever the token was set to expire | Cask pull requests. |
+| `xcode-27` runner and `XCODE_VERSION` | When a new Xcode is needed | Release and test builds. |
+
+Run the commands below from an empty folder outside the repo, such as `~/ForgeInbox-signing`, and delete it when you're done. `gh` reads each secret from standard input, so nothing lands in shell history.
+
+#### Renew the Developer ID certificate
+
+Only the Account Holder can create Developer ID certificates. Creating the request with `openssl` avoids Xcode, which can refuse if it shows your role as Admin.
+
+1. Create a private key and certificate signing request:
+
+   ```bash
+   openssl genrsa -out DeveloperID.key 2048
+   openssl req -new -key DeveloperID.key -out DeveloperID.certSigningRequest -subj "/CN=Forge Inbox Developer ID/C=US"
+   ```
+
+2. On [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/list), add a **Developer ID Application** certificate with the **G2 Sub-CA**, upload `DeveloperID.certSigningRequest`, and download `developerID_application.cer`.
+
+3. Bundle the certificate and key into a `.p12`. Use Apple's `/usr/bin/openssl`: a `.p12` from Homebrew's OpenSSL 3 is rejected by `security import` as a wrong password. Enter a new generated password when asked and save it in your password manager.
+
+   ```bash
+   openssl x509 -inform der -in developerID_application.cer -out DeveloperID.pem
+   /usr/bin/openssl pkcs12 -export -inkey DeveloperID.key -in DeveloperID.pem -name "Developer ID Application" -out DeveloperID.p12
+   ```
+
+4. Install it for local Release builds, and check that the identity name starts with `Developer ID Application`:
+
+   ```bash
+   open DeveloperID.p12
+   security find-identity -v -p codesigning
+   ```
+
+5. Update the secrets:
+
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set DEVELOPER_ID_P12_BASE64 --env signing --repo heaths/forgeinbox
+   gh secret set DEVELOPER_ID_P12_PASSWORD --env signing --repo heaths/forgeinbox
+   ```
+
+6. Regenerate the provisioning profile with the new certificate, as below.
+
+7. Revoke the old certificate only if its private key leaked.
+
+#### Regenerate the provisioning profile
+
+1. On [Profiles](https://developer.apple.com/account/resources/profiles/list), edit **ForgeInbox Developer ID** (or create a **Developer ID** distribution profile for `dev.heaths.ForgeInbox` with exactly that name), select the current certificate, and download it as `ForgeInbox_DeveloperID.provisionprofile`.
+
+2. Check its expiry and update the secret:
+
+   ```bash
+   security cms -D -i ForgeInbox_DeveloperID.provisionprofile | plutil -extract ExpirationDate raw -
+   base64 -i ForgeInbox_DeveloperID.provisionprofile | gh secret set PROVISIONING_PROFILE_BASE64 --env signing --repo heaths/forgeinbox
+   ```
+
+3. Open the profile to install it for local Release builds.
+
+#### Replace the App Store Connect API key
+
+1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under **Users and Access > Integrations > Team Keys**, add a key with the **Developer** role. Download `AuthKey_<KEYID>.p8`; Apple only lets you download it once.
+
+2. Check that it works, then update the secret and variables:
+
+   ```bash
+   xcrun notarytool history --key AuthKey_<KEYID>.p8 --key-id <KEYID> --issuer <ISSUER_ID>
+   gh secret set ASC_API_KEY_P8 --env signing --repo heaths/forgeinbox < AuthKey_<KEYID>.p8
+   gh variable set ASC_KEY_ID --env signing --repo heaths/forgeinbox --body <KEYID>
+   gh variable set ASC_ISSUER_ID --env signing --repo heaths/forgeinbox --body <ISSUER_ID>
+   ```
+
+3. Revoke the old key. Apps it already notarized aren't affected.
+
+#### Replace the Homebrew tap token
+
+Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for only heaths/homebrew-tap with **Contents** and **Pull requests** read and write, then paste it when asked:
+
+```bash
+gh secret set HOMEBREW_GITHUB_API_TOKEN --env homebrew --repo heaths/forgeinbox
+```
+
+If a release already ran with an expired token, run brew.yml by hand with the tag afterward.
+
+#### Move to a new Xcode
+
+1. Update `XCODE_VERSION` in the `signing` environment:
+
+   ```bash
+   gh variable set XCODE_VERSION --env signing --repo heaths/forgeinbox --body 27.3
+   ```
+
+2. Update the hard-coded Xcode path in [test.yml](.github/workflows/test.yml). For a new major version, also change the `xcode-27` runner label in test.yml, release.yml, and [actionlint.yaml](.github/actionlint.yaml), and the requirements at the top of this file.
+
+### If a release fails
+
+- **Notarization rejected:** the step prints the notary log. Usually a missing Hardened Runtime or an unsigned nested binary.
+- **`codesign` can't find the certificate chain:** the runner may lack Apple's Developer ID intermediate. Import `DeveloperIDG2CA.cer` from [Apple PKI](https://www.apple.com/certificateauthority/) into the temporary keychain.
+- **Exported app won't launch:** the entitlements and profile disagree, e.g. `keychain-access-groups` or a new capability missing from the profile. Regenerate the profile.
+- **A bad release went out:** while immutable releases are off, delete the release and tag and push the tag again. Once they're on, tag the next version instead.
