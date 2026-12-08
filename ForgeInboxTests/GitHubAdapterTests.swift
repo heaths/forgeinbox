@@ -23,6 +23,16 @@ struct GitHubAdapterTests {
         #expect(item.webURL.absoluteString == "https://github.com/octocat/Hello-World/issues/123")
     }
 
+    @Test(arguments: [
+        ("https://avatars.githubusercontent.com/u/1?v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=40"),
+        ("https://avatars.githubusercontent.com/u/1", "https://avatars.githubusercontent.com/u/1?s=40"),
+        ("https://avatars.githubusercontent.com/u/1?s=460&v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=40"),
+    ])
+    func sizesAvatarURL(url: String, expected: String) throws {
+        let sized = GitHubAdapter.sizedAvatarURL(try #require(URL(string: url)))
+        #expect(sized.absoluteString == expected)
+    }
+
     @Test func mapsPullRequestWithoutDetails() throws {
         let thread = try Self.thread(type: "PullRequest", path: "pulls/42", reason: "some_new_reason")
 

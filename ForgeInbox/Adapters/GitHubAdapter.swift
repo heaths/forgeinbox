@@ -137,7 +137,7 @@ actor GitHubAdapter: ForgeAdapter {
     static func makeItem(from thread: NotificationThread, details: Details?, accountID: UUID) -> InboxItem {
         // Author first, then repository owner, without duplicates.
         var avatars: [URL] = []
-        for url in [details?.author?.avatarURL, thread.repository.owner.avatarURL].compactMap({ $0 }) where !avatars.contains(url) {
+        for url in [details?.author?.avatarURL, thread.repository.owner.avatarURL].compactMap({ $0 }).map(sizedAvatarURL) where !avatars.contains(url) {
             avatars.append(url)
         }
 
@@ -157,6 +157,17 @@ actor GitHubAdapter: ForgeAdapter {
             webURL: details?.htmlURL ?? thread.webURL,
             unread: thread.unread
         )
+    }
+
+    /// Asks for an avatar at ``AvatarSize/pixels`` instead of full size (often 460 pixels or more).
+    ///
+    /// GitHub and GitHub Enterprise Server avatar URLs take an `s` parameter with the size in pixels.
+    static func sizedAvatarURL(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var query = (components.queryItems ?? []).filter { $0.name != "s" }
+        query.append(URLQueryItem(name: "s", value: String(AvatarSize.pixels)))
+        components.queryItems = query
+        return components.url ?? url
     }
 
     /// The issue or pull request number. Other subjects' URLs end in IDs or SHAs, not numbers.
