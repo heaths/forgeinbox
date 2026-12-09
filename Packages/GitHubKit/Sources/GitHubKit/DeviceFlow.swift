@@ -6,8 +6,9 @@ import Foundation
 /// 2. Open ``DeviceCode/verificationURL`` so they can enter it.
 /// 3. Call ``waitForToken(_:)``, or ``exchange(_:)`` on your own schedule.
 ///
-/// The device flow must be enabled in the OAuth app's settings. Turn off token expiration
-/// there too: this flow doesn't refresh tokens.
+/// The device flow must be enabled in the OAuth app's settings. With token expiration enabled
+/// there too, tokens expire after eight hours; call ``refresh(_:)`` to replace one. Neither
+/// step needs a client secret.
 public struct DeviceFlow: Sendable {
     /// GitHub's web root, where OAuth endpoints live.
     public static let defaultWebURL = URL(string: "https://github.com")!
@@ -42,13 +43,14 @@ public struct DeviceFlow: Sendable {
     /// - Returns: A token, or a value telling you to keep waiting.
     /// - Throws: ``GitHubError/deviceFlow(_:)`` when the flow can't finish.
     public func exchange(_ code: DeviceCode) async throws -> DeviceTokenResult {
+        let requestedAt = Date.now
         let response: TokenResponse = try await post("login/oauth/access_token", form: [
             "client_id": clientID,
             "device_code": code.deviceCode,
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
         ])
 
-        if let token = response.token {
+        if let token = response.token(issuedAt: requestedAt) {
             return .authorized(token)
         }
 
@@ -85,6 +87,28 @@ public struct DeviceFlow: Sendable {
         }
     }
 
+    /// Exchanges a token's refresh token for a new access token and refresh token.
+    ///
+    /// GitHub refresh tokens are single use: save the returned token before using it, because
+    /// `token`'s refresh token no longer works.
+    ///
+    /// - Throws: ``GitHubError/deviceFlow(_:)`` with ``DeviceFlowError/badRefreshToken`` when the
+    ///   refresh token was already used, expired or revoked; sign in again.
+    public func refresh(_ token: AccessToken) async throws -> AccessToken {
+        guard let refreshToken = token.refreshToken else { throw GitHubError.deviceFlow(.badRefreshToken) }
+        let requestedAt = Date.now
+        let response: TokenResponse = try await post("login/oauth/access_token", form: [
+            "client_id": clientID,
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+        ])
+
+        if let refreshed = response.token(issuedAt: requestedAt) {
+            return refreshed
+        }
+        throw GitHubError.deviceFlow(response.error.flatMap(DeviceFlowError.init(rawValue:)) ?? .unknown)
+    }
+
     // MARK: - Requests
 
     private func post<Value: Decodable>(_ path: String, form: [String: String]) async throws -> Value {
@@ -115,16 +139,30 @@ public struct DeviceFlow: Sendable {
         let scope: String?
         let error: String?
         let interval: Int?
+        let expiresIn: Int?
+        let refreshToken: String?
+        let refreshTokenExpiresIn: Int?
 
         enum CodingKeys: String, CodingKey {
             case scope, error, interval
             case accessToken = "access_token"
+            case expiresIn = "expires_in"
+            case refreshToken = "refresh_token"
+            case refreshTokenExpiresIn = "refresh_token_expires_in"
         }
 
-        /// The token, if the user has authorized the app.
-        var token: AccessToken? {
+        /// The token, if GitHub issued one.
+        ///
+        /// - Parameter issuedAt: When the request was sent, so expiry errs early rather than late.
+        func token(issuedAt: Date) -> AccessToken? {
             guard let accessToken else { return nil }
-            return AccessToken(accessToken, scopes: scope?.split(separator: ",").map(String.init).filter { !$0.isEmpty } ?? [])
+            return AccessToken(
+                accessToken,
+                scopes: scope?.split(separator: ",").map(String.init).filter { !$0.isEmpty } ?? [],
+                expiresAt: expiresIn.map { issuedAt.addingTimeInterval(TimeInterval($0)) },
+                refreshToken: refreshToken,
+                refreshTokenExpiresAt: refreshTokenExpiresIn.map { issuedAt.addingTimeInterval(TimeInterval($0)) }
+            )
         }
     }
 }

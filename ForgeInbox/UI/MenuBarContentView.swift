@@ -103,20 +103,30 @@ struct MenuBarContentView: View {
         }
         let failure = inbox.lastError
         let failedLogin = failure.flatMap { failure in accountStore.accounts.first { $0.id == failure.accountID }?.login }
-        let messages = problems.map { "\($0.login): \($1)" } + [failure.map { Self.bannerText(login: failedLogin, message: $0.message) }].compactMap { $0 }
+        let messages = problems.map { "\($0.login): \($1.message)" } + [failure.map { Self.bannerText(login: failedLogin, message: $0.message) }].compactMap { $0 }
 
         Group {
             if !messages.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(problems, id: \.0.id) { account, message in
-                        BannerLine(text: "\(account.login): \(message)")
+                    ForEach(problems, id: \.0.id) { account, problem in
+                        HStack(alignment: .firstTextBaseline) {
+                            BannerLine(text: "\(account.login): \(problem.message)")
+                            if problem.requiresSignIn {
+                                Spacer()
+                                // Bordered, like Dismiss: borderless text is easy to miss on the banner.
+                                Button(account.signInActionTitle) { signIn(to: account) }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                            }
+                        }
                     }
                     if let failure {
                         HStack(alignment: .firstTextBaseline) {
                             BannerLine(text: Self.bannerText(login: failedLogin, message: failure.message))
                             Spacer()
                             Button("Dismiss") { inbox.lastError = nil }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                         }
                     }
                 }
@@ -133,6 +143,13 @@ struct MenuBarContentView: View {
                 AccessibilityNotification.Announcement(message).post()
             }
         }
+    }
+
+    /// Opens a window to sign in to `account` again; this panel closes when the user switches to the browser.
+    private func signIn(to account: Account) {
+        dismiss()
+        NSApplication.shared.activate()
+        openWindow(id: WindowID.signIn, value: account.id)
     }
 
     /// "login: message", or just the message if the account is gone.
@@ -280,6 +297,16 @@ private final class SectionsCache {
     )
 }
 
+#Preview("Sign-in problems") {
+    // One OAuth account and one personal access token account, plus a temporary problem.
+    previewWithItems(
+        count: 2,
+        accountErrors: ["GitHub no longer accepts this sign-in. Sign in again.", "The GitHub token is invalid or was revoked.", "The server is unavailable (503)."],
+        signInErrors: [0, 1],
+        oauthAccounts: [0]
+    )
+}
+
 // MARK: - Preview support
 
 /// The whole menu bar window with `count` sample items, sized as in the app.
@@ -288,13 +315,17 @@ private final class SectionsCache {
 ///   - accountErrors: Banner errors in order, one account each: the first belongs to the account
 ///     with the items, the rest to extra accounts ("heaths-2", …). Their refreshes fail with them.
 ///   - markReadError: If set, shown last in the banner as a failed mark-read.
+///   - signInErrors: Indexes into `accountErrors` that need the user to sign in again.
+///   - oauthAccounts: Indexes of accounts signed in with OAuth rather than a personal access token.
 @MainActor
-private func previewWithItems(count: Int, accountErrors: [String] = [], markReadError: String? = nil) -> some View {
+private func previewWithItems(count: Int, accountErrors: [String] = [], markReadError: String? = nil,
+                              signInErrors: Set<Int> = [], oauthAccounts: Set<Int> = []) -> some View {
     let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
     let added = (0..<max(accountErrors.count, 1)).map { index in
         try! accounts.add(
             Account(kind: .github, baseURL: URL(string: "https://api.github.com")!,
-                    login: index == 0 ? "heaths" : "heaths-\(index + 1)", userID: "\(index + 1)"),
+                    login: index == 0 ? "heaths" : "heaths-\(index + 1)", userID: "\(index + 1)",
+                    oauthClientID: oauthAccounts.contains(index) ? "app" : nil),
             token: ""
         )
     }
@@ -309,7 +340,8 @@ private func previewWithItems(count: Int, accountErrors: [String] = [], markRead
         )
     }
     let fetchErrors = Dictionary(uniqueKeysWithValues: zip(added.map(\.id), accountErrors))
-    let inbox = InboxStore.preview(accounts: accounts, items: items, fetchErrors: fetchErrors)
+    let inbox = InboxStore.preview(accounts: accounts, items: items, fetchErrors: fetchErrors,
+                                   signInErrors: Set(signInErrors.map { added[$0].id }))
     if let account = added.first {
         inbox.lastError = markReadError.map { MarkReadFailure(accountID: account.id, message: $0) }
     }

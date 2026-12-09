@@ -52,29 +52,50 @@ GITLAB is a trademark of GitLab Inc. in the United States and other countries an
 
 ### GitHub
 
-Sign in with your browser, entering a one-time code on GitHub to authorize Forge Inbox, or paste a [classic personal access token][github-classic-token] with the `notifications` scope. GitHub's notifications API doesn't accept fine-grained tokens.
+Forge Inbox shows your GitHub [notifications][github-notifications]: activity on issues, pull requests, discussions and releases you're participating in or watching. Marking an item read marks its notification read.
+
+Sign in with your browser, entering a one-time code on GitHub.com to authorize Forge Inbox, or paste a [personal access token](#github-personal-access-tokens).
 
 If an organization restricts OAuth app access, notifications from its private repositories won't appear until an organization owner [approves Forge Inbox][github-approve-oauth-app]. You can [request approval][github-request-approval] when you authorize the app.
 
-### GitHub Enterprise Server
+#### GitHub OAuth apps
 
-Forge Inbox's OAuth app is registered on github.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server**, enter your server's host name, and sign in with a classic personal access token with the `notifications` scope.
+To sign in with your own OAuth app instead of Forge Inbox's, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App** and check **Enable Device Flow**. Enter any homepage and callback URL; device sign-in doesn't use them, and Forge Inbox doesn't need a client secret. Forge Inbox asks for the `notifications` scope when you authorize it. Enter the app's client ID in **Client ID** when you add the account.
+
+#### GitHub personal access tokens
+
+Open **Settings** > **Developer settings** > **Personal access tokens** > **Tokens (classic)** > **Generate new token** > **Generate new token (classic)** and select the `notifications` scope. GitHub's notifications API doesn't accept fine-grained tokens. **Create a classic token on GitHub** in Forge Inbox opens this page with the scope already selected.
+
+#### GitHub Enterprise Server
+
+Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server** and enter your server's host name. Then either sign in with your browser using the client ID of your own [OAuth app](#github-oauth-apps) on your server, or paste a [personal access token](#github-personal-access-tokens) created on your server.
 
 ### GitLab
 
 Forge Inbox shows your GitLab [to-dos][gitlab-todos]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear. Marking an item read marks its to-do done.
 
-Add a GitLab.com or self-managed account with a [personal access token][gitlab-pat]. Give it the `api` scope to mark to-dos done from Forge Inbox, or `read_api` to only see them. For a self-managed instance, choose **Self-managed** and enter your server's address, including any path it's served under.
+Sign in with your browser, entering a one-time code on GitLab.com to authorize Forge Inbox, or paste a [personal access token](#gitlab-personal-access-tokens).
+
+#### GitLab OAuth applications
+
+To sign in with your own OAuth application instead of Forge Inbox's, select your avatar, then **Edit profile** > **Applications** > **Add new application**. Clear **Confidential** and select the `api` scope, which Forge Inbox needs to mark to-dos done. GitLab requires a redirect URI, but device sign-in doesn't use it; enter `http://127.0.0.1/callback`. Forge Inbox doesn't need the secret. Enter the application ID in **Application ID** when you add the account.
+
+#### GitLab personal access tokens
+
+Select your avatar, then **Edit profile** > **Access** > **Personal access tokens** > **Add new token** and select the `api` scope, which Forge Inbox needs to mark to-dos done. **Create a personal access token on GitLab** in Forge Inbox opens this page with the name and scope already filled in.
+
+#### GitLab Self-Managed
+
+Forge Inbox's OAuth application is registered on GitLab.com, and OAuth applications only work on the instance they're registered on. To add a GitLab Self-Managed account, choose **Self-managed** and enter your server's address, including any path it's served under. Then either sign in with your browser using the application ID of your own [OAuth application](#gitlab-oauth-applications) on your server, which needs GitLab 17.9 or later, or paste a [personal access token](#gitlab-personal-access-tokens) created on your server.
 
 ## License
 
 Licensed under the [MIT](LICENSE.txt) license.
 
 [github-approve-oauth-app]: https://docs.github.com/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization
-[github-classic-token]: https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic
+[github-notifications]: https://docs.github.com/subscriptions-and-notifications/get-started/about-notifications
 [Codeberg]: https://codeberg.org
 [latest-release]: https://github.com/heaths/forgeinbox/releases/latest
-[gitlab-pat]: https://docs.gitlab.com/user/profile/personal_access_tokens/
 [gitlab-todos]: https://docs.gitlab.com/user/todos/
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org

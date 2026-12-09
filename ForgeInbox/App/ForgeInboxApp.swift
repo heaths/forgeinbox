@@ -51,6 +51,18 @@ struct ForgeInboxApp: App {
         // Only open when asked, not at launch.
         .defaultLaunchBehavior(.suppressed)
 
+        // Opened from the menu bar banner, whose panel closes when the user goes to the browser.
+        WindowGroup("Sign In", id: WindowID.signIn, for: Account.ID.self) { $accountID in
+            SignInWindow(accountID: accountID)
+                .environment(accountStore)
+                .environment(inbox)
+                .environment(pollEngine)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        // An open sign-in isn't worth restoring after a relaunch.
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environment(launchAtLogin)

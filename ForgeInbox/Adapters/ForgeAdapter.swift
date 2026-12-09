@@ -54,3 +54,9 @@ nonisolated protocol RetryAfterProviding: Error {
     /// The wait the server asked for, if any.
     var retryAfter: Duration? { get }
 }
+
+/// An error that may mean the account needs a new token, such as a revoked or expired one.
+nonisolated protocol SignInRequiring: Error {
+    /// Whether signing in again or entering a new token would fix it.
+    var requiresSignIn: Bool { get }
+}

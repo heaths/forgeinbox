@@ -18,7 +18,7 @@ final class InboxStore {
     private(set) var isRefreshing = false
 
     /// The latest problem per account, shown until that account's next successful refresh.
-    private(set) var accountErrors: [Account.ID: String] = [:]
+    private(set) var accountErrors: [Account.ID: AccountProblem] = [:]
 
     /// The latest mark-read failure, until dismissed.
     var lastError: MarkReadFailure?
@@ -105,7 +105,9 @@ final class InboxStore {
                     do {
                         return (id, .fetched(try await adapter.fetch()))
                     } catch {
-                        return (id, .failure(error.localizedDescription, retryAfter: (error as? RetryAfterProviding)?.retryAfter))
+                        let problem = AccountProblem(message: error.localizedDescription,
+                                                     requiresSignIn: (error as? SignInRequiring)?.requiresSignIn ?? false)
+                        return (id, .failure(problem, retryAfter: (error as? RetryAfterProviding)?.retryAfter))
                     }
                 }
             }
@@ -115,8 +117,8 @@ final class InboxStore {
                     itemsByAccount[id] = result.items
                     accountErrors[id] = nil
                     outcomes[id] = .success(nextPollAfter: result.nextPollAfter)
-                case .failure(let message, let retryAfter):
-                    accountErrors[id] = message
+                case .failure(let problem, let retryAfter):
+                    accountErrors[id] = problem
                     outcomes[id] = .failure(retryAfter: retryAfter)
                 }
             }
@@ -156,29 +158,66 @@ final class InboxStore {
             if let adapter = makeAdapter(for: account) {
                 adapters[account.id] = adapter
             } else {
-                accountErrors[account.id] = String(localized: "\(account.kind.displayName) isn't supported yet.",
-                                                    comment: "Account error; the argument is a service name, e.g. \"GitLab isn't supported yet.\"")
+                accountErrors[account.id] = AccountProblem(
+                    message: String(localized: "\(account.kind.displayName) isn't supported yet.",
+                                    comment: "Account error; the argument is a service name, e.g. \"GitLab isn't supported yet.\""),
+                    requiresSignIn: false
+                )
             }
         }
     }
 
+    /// Replaces an account's adapter after the user signs in again or enters a new token.
+    ///
+    /// The new adapter starts with a fresh ``TokenProvider``, so nothing about the old token,
+    /// such as a rejected refresh token, carries over.
+    func credentialsChanged(for id: Account.ID) {
+        adapters[id] = nil
+        syncAdapters()
+    }
+
     private func makeAdapter(for account: Account) -> (any ForgeAdapter)? {
-        let credentials = accounts.credentials
-        let id = account.id
+        let session = session
         switch account.kind {
         case .github:
+            let flow = account.oauthClientID.map {
+                GitHubKit.DeviceFlow(clientID: $0, webURL: GitHubClient.webURL(forAPIBaseURL: account.baseURL), session: session)
+            }
+            let provider = makeTokenProvider(for: account, refresh: flow.map { flow -> TokenProvider.Refresh in
+                { stored in
+                    do {
+                        return StoredToken(try await flow.refresh(GitHubKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
+                    } catch GitHubError.deviceFlow(.badRefreshToken) {
+                        throw TokenRefreshError.rejected
+                    }
+                }
+            })
             return GitHubAdapter(account: account, session: session) {
-                guard let token = try credentials.token(for: id) else { throw CredentialError.missingToken }
-                return GitHubKit.AccessToken(token)
+                GitHubKit.AccessToken(try await provider.token().accessToken)
             }
         case .gitlab:
+            let flow = account.oauthClientID.map {
+                GitLabKit.DeviceFlow(clientID: $0, webURL: GitLabClient.webURL(forAPIBaseURL: account.baseURL), session: session)
+            }
+            let provider = makeTokenProvider(for: account, refresh: flow.map { flow -> TokenProvider.Refresh in
+                { stored in
+                    do {
+                        return StoredToken(try await flow.refresh(GitLabKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
+                    } catch GitLabError.oauth(.invalidGrant) {
+                        throw TokenRefreshError.rejected
+                    }
+                }
+            })
             return GitLabAdapter(account: account, session: session) {
-                guard let token = try credentials.token(for: id) else { throw CredentialError.missingToken }
-                return GitLabKit.AccessToken(token)
+                GitLabKit.AccessToken(try await provider.token().accessToken)
             }
         case .gitea, .forgejo, .codeberg, .tangled:
             return nil
         }
+    }
+
+    private func makeTokenProvider(for account: Account, refresh: TokenProvider.Refresh?) -> TokenProvider {
+        TokenProvider(accountID: account.id, credentials: accounts.credentials, refresh: refresh)
     }
 
     // MARK: - Mark read
@@ -254,8 +293,16 @@ final class InboxStore {
 
     private enum Outcome: Sendable {
         case fetched(FetchResult)
-        case failure(String, retryAfter: Duration?)
+        case failure(AccountProblem, retryAfter: Duration?)
     }
+}
+
+/// Why an account's latest refresh failed.
+nonisolated struct AccountProblem: Equatable, Sendable {
+    /// What went wrong, e.g. "The GitHub token is invalid or was revoked."
+    let message: String
+    /// Whether signing in again or entering a new token would fix it.
+    let requiresSignIn: Bool
 }
 
 /// A mark-read that failed, and the account it failed for.
@@ -281,15 +328,21 @@ extension InboxStore {
     /// A store already holding `items` for `accounts`' accounts, for SwiftUI previews.
     ///
     /// Each account's adapter returns its items on every refresh and never touches the network.
-    /// - Parameter fetchErrors: Errors shown per account; those accounts' refreshes fail with them.
-    static func preview(accounts: AccountStore, items: [InboxItem], fetchErrors: [Account.ID: String] = [:]) -> InboxStore {
+    /// - Parameters:
+    ///   - fetchErrors: Errors shown per account; those accounts' refreshes fail with them.
+    ///   - signInErrors: The accounts among `fetchErrors` whose errors need the user to sign in again.
+    static func preview(accounts: AccountStore, items: [InboxItem], fetchErrors: [Account.ID: String] = [:],
+                        signInErrors: Set<Account.ID> = []) -> InboxStore {
         let store = InboxStore(accounts: accounts)
         let itemsByAccount = Dictionary(grouping: items, by: \.accountID)
         for account in accounts.accounts {
             let items = itemsByAccount[account.id, default: []]
-            store.adapters[account.id] = PreviewAdapter(account: account, items: items, fetchError: fetchErrors[account.id])
+            let error = fetchErrors[account.id].map {
+                AccountProblem(message: $0, requiresSignIn: signInErrors.contains(account.id))
+            }
+            store.adapters[account.id] = PreviewAdapter(account: account, items: items, fetchError: error)
             store.itemsByAccount[account.id] = items
-            store.accountErrors[account.id] = fetchErrors[account.id]
+            store.accountErrors[account.id] = error
         }
         return store
     }
@@ -297,17 +350,18 @@ extension InboxStore {
     private actor PreviewAdapter: ForgeAdapter {
         let account: Account
         let items: [InboxItem]
-        let fetchError: String?
+        let fetchError: AccountProblem?
         nonisolated let capabilities: AdapterCapabilities = []
 
-        init(account: Account, items: [InboxItem], fetchError: String?) {
+        init(account: Account, items: [InboxItem], fetchError: AccountProblem?) {
             self.account = account
             self.items = items
             self.fetchError = fetchError
         }
 
         func fetch() async throws -> FetchResult {
-            if let fetchError { throw PreviewError(errorDescription: fetchError) }
+            // Keeps whether it needs sign-in, since the inbox refreshes as soon as a live preview opens.
+            if let fetchError { throw PreviewError(errorDescription: fetchError.message, requiresSignIn: fetchError.requiresSignIn) }
             return FetchResult(items: items, changed: false, nextPollAfter: nil)
         }
         func markRead(_ item: InboxItem) async throws {}
@@ -315,7 +369,8 @@ extension InboxStore {
         func markRepositoryRead(fullName: String) async throws {}
     }
 
-    private struct PreviewError: LocalizedError {
+    private struct PreviewError: LocalizedError, SignInRequiring {
         let errorDescription: String?
+        let requiresSignIn: Bool
     }
 }

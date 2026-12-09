@@ -1,5 +1,6 @@
 import AppKit
 import GitHubKit
+import GitLabKit
 import SwiftUI
 
 /// The Add Account window.
@@ -98,13 +99,11 @@ private struct AddGitHubAccountForm: View {
                 }
 
                 Section {
-                    if model.isBrowserSignInAvailable {
-                        Picker("Sign in with", selection: $model.method) {
-                            Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddGitHubAccountModel.Method.browser)
-                            Text("Token").tag(AddGitHubAccountModel.Method.personalAccessToken)
-                        }
-                        .pickerStyle(.segmented)
+                    Picker("Sign in with", selection: $model.method) {
+                        Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddGitHubAccountModel.Method.browser)
+                        Text("Token").tag(AddGitHubAccountModel.Method.personalAccessToken)
                     }
+                    .pickerStyle(.segmented)
                     methodContent
                 }
 
@@ -119,7 +118,7 @@ private struct AddGitHubAccountForm: View {
             .disabled(model.phase != .editing)
 
             if case .waitingForAuthorization(let code) = model.phase {
-                DeviceCodeView(code: code)
+                DeviceCodeView(userCode: code.userCode, verificationURL: code.verificationURL, serviceName: "GitHub")
                     .padding(.horizontal, 20)
             }
 
@@ -134,6 +133,16 @@ private struct AddGitHubAccountForm: View {
         case .browser:
             Text("You'll enter a one-time code on GitHub to authorize Forge Inbox.")
                 .foregroundStyle(.secondary)
+            TextField("Client ID", text: $model.customClientID, prompt: model.hasBuiltInClientID ? Text("Optional") : Text("Required"))
+            Group {
+                if model.hasBuiltInClientID {
+                    Text("Leave empty to use Forge Inbox's OAuth app, or enter the client ID of your own OAuth app with device flow enabled.")
+                } else {
+                    Text("Enter the client ID of an OAuth app on this server with device flow enabled. Your administrator can register one; no secret is needed.")
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
         case .personalAccessToken:
             // The prompt and help text explain why Add Account stays disabled until a token is entered.
             SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste a classic token"))
@@ -155,7 +164,7 @@ private struct AddGitHubAccountForm: View {
         if model.apiBaseURL == nil {
             return Text("Enter your GitHub Enterprise Server host.")
         }
-        return model.method == .personalAccessToken ? Text("Paste a classic token first.") : none
+        return model.method == .personalAccessToken ? Text("Paste a classic token first.") : Text("Enter an OAuth app's client ID first.")
     }
 
     private var buttons: some View {
@@ -182,20 +191,25 @@ private struct AddGitHubAccountForm: View {
     }
 }
 
-/// Shows the device-flow code and opens GitHub to enter it.
-private struct DeviceCodeView: View {
-    let code: DeviceCode
+/// Shows the device-flow code and opens the forge to enter it.
+struct DeviceCodeView: View {
+    let userCode: String
+    let verificationURL: URL
+    /// The forge's name, such as "GitHub"; brand names aren't localized.
+    let serviceName: String
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Enter this code on GitHub:")
-            Text(verbatim: code.userCode)
+            Text("Enter this code on \(serviceName):", comment: "The argument is a service name, e.g. \"Enter this code on GitHub:\"")
+            Text(verbatim: userCode)
                 .font(.system(.title, design: .monospaced, weight: .semibold))
                 .textSelection(.enabled)
-            Button("Copy Code and Open GitHub") {
+            Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(code.userCode, forType: .string)
-                NSWorkspace.shared.open(code.verificationURL)
+                NSPasteboard.general.setString(userCode, forType: .string)
+                NSWorkspace.shared.open(verificationURL)
+            } label: {
+                Text("Copy Code and Open \(serviceName)", comment: "Button; the argument is a service name, e.g. \"Copy Code and Open GitHub\"")
             }
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
@@ -207,7 +221,7 @@ private struct DeviceCodeView: View {
     }
 }
 
-/// Adds a GitLab.com or self-managed GitLab account with a personal access token.
+/// Adds a GitLab.com or self-managed GitLab account with browser sign-in or a personal access token.
 private struct AddGitLabAccountForm: View {
     @Bindable var model: AddGitLabAccountModel
     @Binding var service: ForgeKind
@@ -233,14 +247,12 @@ private struct AddGitLabAccountForm: View {
                 }
 
                 Section {
-                    SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste a personal access token"))
-                    Text("Use the api scope to mark to-dos done from Forge Inbox, or read_api to only see them.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    if let url = model.newTokenURL {
-                        Link("Create a personal access token on GitLab", destination: url)
-                            .font(.callout)
+                    Picker("Sign in with", selection: $model.method) {
+                        Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddGitLabAccountModel.Method.browser)
+                        Text("Token").tag(AddGitLabAccountModel.Method.personalAccessToken)
                     }
+                    .pickerStyle(.segmented)
+                    methodContent
                 }
 
                 if let errorMessage = model.errorMessage {
@@ -262,8 +274,41 @@ private struct AddGitLabAccountForm: View {
             .formStyle(.grouped)
             .disabled(model.phase != .editing)
 
+            if case .waitingForAuthorization(let code) = model.phase {
+                DeviceCodeView(userCode: code.userCode, verificationURL: code.verificationURLComplete ?? code.verificationURL, serviceName: "GitLab")
+                    .padding(.horizontal, 20)
+            }
+
             buttons
                 .padding(20)
+        }
+    }
+
+    @ViewBuilder
+    private var methodContent: some View {
+        switch model.method {
+        case .browser:
+            Text("You'll enter a one-time code on GitLab to authorize Forge Inbox.")
+                .foregroundStyle(.secondary)
+            TextField("Application ID", text: $model.customClientID, prompt: model.hasBuiltInClientID ? Text("Optional") : Text("Required"))
+            Group {
+                if model.hasBuiltInClientID {
+                    Text("Leave empty to use Forge Inbox's OAuth application, or enter the ID of your own.")
+                } else {
+                    Text("Enter the ID of a non-confidential OAuth application with the api scope, from your GitLab profile's Applications page or your administrator. Needs GitLab 17.9 or later.")
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        case .personalAccessToken:
+            SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste a personal access token"))
+            Text("Use a token with the api scope.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if let url = model.newTokenURL {
+                Link("Create a personal access token on GitLab", destination: url)
+                    .font(.callout)
+            }
         }
     }
 
@@ -273,12 +318,12 @@ private struct AddGitLabAccountForm: View {
         if model.apiBaseURL == nil {
             return Text("Enter your GitLab server.")
         }
-        return Text("Paste a personal access token first.")
+        return model.method == .personalAccessToken ? Text("Paste a personal access token first.") : Text("Enter an OAuth application ID first.")
     }
 
     private var buttons: some View {
         HStack {
-            if model.phase == .verifying {
+            if model.phase == .verifying || model.phase == .requestingCode {
                 ProgressView().controlSize(.small)
             }
             Spacer()
@@ -290,7 +335,7 @@ private struct AddGitLabAccountForm: View {
                 }
             }
             .keyboardShortcut(.cancelAction)
-            Button("Add Account") {
+            Button(model.method == .browser ? "Sign In" : "Add Account") {
                 model.submit()
             }
             .keyboardShortcut(.defaultAction)
@@ -311,6 +356,28 @@ private struct AddGitLabAccountForm: View {
     AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())),
                          service: .constant(.gitlab)) {}
         .frame(width: 460, height: 520)
+}
+
+#Preview("Sign In Again") {
+    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1", oauthClientID: "app"),
+                accountStore: accounts)
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
+#Preview("Update Token") {
+    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    SignInView(account: Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "heaths", userID: "2"),
+                accountStore: accounts)
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
+#Preview("Sign In Window") {
+    // As the banner's window shows it: the title is in the title bar, not the content.
+    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"),
+               accountStore: accounts, showsTitle: false)
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
 }
 
 private nonisolated final class PreviewSettings: SyncedSettingsStore, @unchecked Sendable {

@@ -20,6 +20,26 @@ struct InboxStoreTests {
         InboxStore(accounts: accounts, defaults: defaults, session: github.session)
     }
 
+    @Test func revokedTokenNeedsSignIn() async throws {
+        github.status = 401
+        let store = makeStore()
+
+        await store.refresh()
+
+        let problem = try #require(store.accountErrors.values.first)
+        #expect(problem.requiresSignIn)
+    }
+
+    @Test func serverErrorDoesNotNeedSignIn() async throws {
+        github.status = 503
+        let store = makeStore()
+
+        await store.refresh()
+
+        let problem = try #require(store.accountErrors.values.first)
+        #expect(!problem.requiresSignIn)
+    }
+
     @Test func dotShowsForNewItemsAndClearsAfterDelayOnceViewed() async {
         github.threads = [("1", "2026-12-01T10:00:00Z")]
         let store = makeStore()

@@ -13,14 +13,17 @@ nonisolated protocol CredentialStore: Sendable {
 }
 
 /// Errors about missing credentials.
-nonisolated enum CredentialError: LocalizedError {
+nonisolated enum CredentialError: LocalizedError, SignInRequiring {
     /// The account exists but its token hasn't arrived, for example while iCloud Keychain syncs.
     case missingToken
 
     var errorDescription: String? {
         switch self {
         case .missingToken:
-            String(localized: "Waiting for iCloud Keychain to sync this account's token. If this persists, remove the account and add it again.")
+            String(localized: "Waiting for iCloud Keychain to sync this account's token. If this persists, sign in again.")
         }
     }
+
+    // Signing in again saves a token, which fixes it if the token never syncs.
+    var requiresSignIn: Bool { true }
 }
