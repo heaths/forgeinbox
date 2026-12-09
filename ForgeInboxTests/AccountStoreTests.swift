@@ -60,26 +60,3 @@ struct AccountStoreTests {
         #expect(AddGitHubAccountModel.enterpriseAPIURL(from: input)?.absoluteString == expected)
     }
 }
-
-// MARK: - Test doubles
-
-nonisolated final class InMemorySettingsStore: SyncedSettingsStore, @unchecked Sendable {
-    private var values: [String: Data] = [:]
-    func data(forKey key: String) -> Data? { values[key] }
-    func set(_ data: Data?, forKey key: String) { values[key] = data }
-    var changes: AsyncStream<Void> { AsyncStream { _ in } }
-}
-
-nonisolated final class InMemoryCredentialStore: CredentialStore, @unchecked Sendable {
-    private var tokens: [UUID: String] = [:]
-    var failsToSave = false
-
-    func token(for accountID: UUID) throws -> String? { tokens[accountID] }
-
-    func setToken(_ token: String, for accountID: UUID) throws {
-        if failsToSave { throw KeychainError(status: errSecInteractionNotAllowed) }
-        tokens[accountID] = token
-    }
-
-    func removeToken(for accountID: UUID) throws { tokens[accountID] = nil }
-}

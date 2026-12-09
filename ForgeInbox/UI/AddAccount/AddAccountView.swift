@@ -347,26 +347,26 @@ private struct AddGitLabAccountForm: View {
 
 #Preview("GitHub") {
     // An in-memory store keeps the preview away from iCloud and the Keychain.
-    AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())),
+    AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
                          service: .constant(.github)) {}
         .frame(width: 460, height: 420)
 }
 
 #Preview("GitLab") {
-    AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())),
+    AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
                          service: .constant(.gitlab)) {}
         .frame(width: 460, height: 520)
 }
 
 #Preview("Sign In Again") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1", oauthClientID: "app"),
                 accountStore: accounts)
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
 }
 
 #Preview("Update Token") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "heaths", userID: "2"),
                 accountStore: accounts)
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
@@ -374,20 +374,8 @@ private struct AddGitLabAccountForm: View {
 
 #Preview("Sign In Window") {
     // As the banner's window shows it: the title is in the title bar, not the content.
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"),
                accountStore: accounts, showsTitle: false)
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
-}
-
-private nonisolated final class PreviewSettings: SyncedSettingsStore, @unchecked Sendable {
-    func data(forKey key: String) -> Data? { nil }
-    func set(_ data: Data?, forKey key: String) {}
-    var changes: AsyncStream<Void> { AsyncStream { _ in } }
-}
-
-private nonisolated struct PreviewCredentials: CredentialStore {
-    func token(for accountID: UUID) throws -> String? { nil }
-    func setToken(_ token: String, for accountID: UUID) throws {}
-    func removeToken(for accountID: UUID) throws {}
 }
