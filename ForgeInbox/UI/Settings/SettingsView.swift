@@ -311,14 +311,14 @@ private struct AccountRow: View {
 // MARK: - Preview support
 
 #Preview("General") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     GeneralSettingsView()
         .environment(LaunchAtLogin())
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
 }
 
 #Preview("Accounts") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let inbox = InboxStore(accounts: accounts)
     _ = try? accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"), token: "x")
     return AccountsSettingsView()
@@ -327,7 +327,7 @@ private struct AccountRow: View {
 }
 
 #Preview("Accounts (scrolling)") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let inbox = InboxStore(accounts: accounts)
     // More than the list shows at once, so it scrolls.
     for i in 1...8 {
@@ -339,7 +339,7 @@ private struct AccountRow: View {
 }
 
 #Preview("Accounts (problems)") {
-    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let github = URL(string: "https://api.github.com")!
     let oauth = try! accounts.add(Account(kind: .github, baseURL: github, login: "heaths", userID: "1", oauthClientID: "app"), token: "x")
     let token = try! accounts.add(Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "heaths", userID: "2"), token: "x")
@@ -353,18 +353,4 @@ private struct AccountRow: View {
         .environment(accounts)
         .environment(inbox)
         .environment(PollEngine.preview(inbox: inbox))
-}
-
-/// In-memory stores so previews never touch iCloud or the Keychain.
-private nonisolated final class PreviewSettings: SyncedSettingsStore, @unchecked Sendable {
-    private var values: [String: Data] = [:]
-    func data(forKey key: String) -> Data? { values[key] }
-    func set(_ data: Data?, forKey key: String) { values[key] = data }
-    var changes: AsyncStream<Void> { AsyncStream { _ in } }
-}
-
-private nonisolated struct PreviewCredentials: CredentialStore {
-    func token(for accountID: UUID) throws -> String? { nil }
-    func setToken(_ token: String, for accountID: UUID) throws {}
-    func removeToken(for accountID: UUID) throws {}
 }

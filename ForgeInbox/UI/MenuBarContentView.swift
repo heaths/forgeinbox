@@ -271,7 +271,7 @@ private final class SectionsCache {
 }
 
 #Preview("Empty") {
-    let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let inbox = InboxStore(accounts: accounts)
     MenuBarContentView()
         .environment(accounts)
@@ -320,7 +320,7 @@ private final class SectionsCache {
 @MainActor
 private func previewWithItems(count: Int, accountErrors: [String] = [], markReadError: String? = nil,
                               signInErrors: Set<Int> = [], oauthAccounts: Set<Int> = []) -> some View {
-    let accounts = AccountStore(settings: PreviewSettingsStore(), credentials: PreviewCredentialStore())
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let added = (0..<max(accountErrors.count, 1)).map { index in
         try! accounts.add(
             Account(kind: .github, baseURL: URL(string: "https://api.github.com")!,
@@ -350,18 +350,4 @@ private func previewWithItems(count: Int, accountErrors: [String] = [], markRead
         .environment(inbox)
         .environment(PollEngine.preview(inbox: inbox))
         .environment(LaunchAtLogin())
-}
-
-/// In-memory stores so previews never touch iCloud or the Keychain.
-private nonisolated final class PreviewSettingsStore: SyncedSettingsStore, @unchecked Sendable {
-    private var values: [String: Data] = [:]
-    func data(forKey key: String) -> Data? { values[key] }
-    func set(_ data: Data?, forKey key: String) { values[key] = data }
-    var changes: AsyncStream<Void> { AsyncStream { _ in } }
-}
-
-private nonisolated struct PreviewCredentialStore: CredentialStore {
-    func token(for accountID: UUID) throws -> String? { nil }
-    func setToken(_ token: String, for accountID: UUID) throws {}
-    func removeToken(for accountID: UUID) throws {}
 }
