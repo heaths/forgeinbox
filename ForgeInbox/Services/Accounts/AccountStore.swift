@@ -40,7 +40,8 @@ final class AccountStore {
         var stored = account
         var updated = accounts
         if let index = updated.firstIndex(where: { $0.isSameUser(as: account) }) {
-            stored = Account(id: updated[index].id, kind: account.kind, baseURL: account.baseURL, login: account.login, userID: account.userID)
+            stored = Account(id: updated[index].id, kind: account.kind, baseURL: account.baseURL, login: account.login,
+                             userID: account.userID, oauthClientID: account.oauthClientID)
             updated[index] = stored
         } else {
             updated.append(stored)

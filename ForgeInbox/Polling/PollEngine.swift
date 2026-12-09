@@ -125,6 +125,15 @@ final class PollEngine {
         return .finished
     }
 
+    /// Polls an account right away after the user signs in again or enters a new token.
+    ///
+    /// Drops the account's failure backoff, which the old token caused.
+    func credentialsChanged(for id: Account.ID) async {
+        inbox.credentialsChanged(for: id)
+        schedules[id] = nil
+        await poll(.accountsChanged)
+    }
+
     /// Refreshes every account that's due for `trigger`.
     ///
     /// Only ``PollTrigger/user`` skips the wait between scheduled polls, and polls while offline;

@@ -2,12 +2,20 @@ import Foundation
 
 /// App-wide constants.
 enum AppConfiguration {
-    /// The client ID of the GitHub OAuth app used for browser sign-in and token refresh,
-    /// or empty to offer only personal access tokens.
+    /// The client ID of the github.com OAuth app used for browser sign-in, or empty to offer
+    /// only personal access tokens unless the user enters their own app's client ID.
     ///
-    /// The OAuth app is registered on github.com with "Enable Device Flow" checked. Client
-    /// IDs aren't secret, so it's fine to commit.
+    /// The OAuth app is registered on github.com with "Enable Device Flow" checked, and with
+    /// token expiration enabled so tokens come with refresh tokens. Client IDs aren't secret,
+    /// so it's fine to commit.
     static let gitHubClientID: String = "Ov23ctxkEEBcYAOgI15X"
+
+    /// The application ID of the gitlab.com OAuth application used for browser sign-in, or
+    /// empty to offer only personal access tokens unless the user enters their own.
+    ///
+    /// The application is non-confidential with the `api` scope; GitLab tokens always expire
+    /// and come with refresh tokens.
+    static let gitLabClientID: String = "2545ae11a5dda3fb9fe4ebcfd22a16c9cc129bdffab617781aa3c01858bc913f"
 }
 
 extension AppConfiguration {
@@ -26,4 +34,6 @@ extension AppConfiguration {
 /// Identifiers for windows opened with `openWindow(id:)`.
 enum WindowID {
     static let addAccount = "add-account"
+    /// Signs in to one account again; its value is the account's ID.
+    static let signIn = "sign-in"
 }

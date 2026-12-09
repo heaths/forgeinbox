@@ -79,7 +79,7 @@
           "@executable_path/../Frameworks",
         ],
         "MACOSX_DEPLOYMENT_TARGET": "15.6",
-        "MARKETING_VERSION": "0.1.0",
+        "MARKETING_VERSION": "0.2.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "dev.heaths.ForgeInbox",
         "PRODUCT_MODULE_NAME": "ForgeInbox",
         "PRODUCT_NAME": "Forge Inbox",

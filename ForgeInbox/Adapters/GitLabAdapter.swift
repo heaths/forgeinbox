@@ -239,8 +239,17 @@ extension GitLabError: RetryAfterProviding {
         switch self {
         case .unauthorized(let metadata), .insufficientScope(let metadata, _), .rateLimited(let metadata), .unexpectedStatus(let metadata, _):
             metadata.serverRequestedWait
-        case .invalidResponse:
+        case .invalidResponse, .oauth:
             nil
+        }
+    }
+}
+
+extension GitLabError: SignInRequiring {
+    public var requiresSignIn: Bool {
+        switch self {
+        case .unauthorized, .oauth(.invalidGrant): true
+        default: false
         }
     }
 }

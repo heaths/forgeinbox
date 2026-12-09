@@ -132,6 +132,7 @@ private struct AccountsSettingsView: View {
 
     @State private var isConfirmingRemoveAll = false
     @State private var errorMessage: String?
+    @State private var signingIn: Account?
     // Measured from a row, so the list fits `visibleRows` at any text size.
     @State private var rowHeight: CGFloat?
 
@@ -153,6 +154,8 @@ private struct AccountsSettingsView: View {
                                     Divider()
                                 }
                                 AccountRow(account: account, problem: inbox.accountErrors[account.id]) {
+                                    signingIn = account
+                                } onRemove: {
                                     remove(account.id)
                                 }
                                 .padding(.vertical, 6)
@@ -186,6 +189,9 @@ private struct AccountsSettingsView: View {
             }
         }
         .settingsPane()
+        .sheet(item: $signingIn) { account in
+            SignInView(account: account, accountStore: accountStore)
+        }
         .confirmationDialog("Remove all accounts?", isPresented: $isConfirmingRemoveAll) {
             Button("Remove All", role: .destructive) { removeAll() }
         } message: {
@@ -252,7 +258,8 @@ private extension View {
 
 private struct AccountRow: View {
     let account: Account
-    let problem: String?
+    let problem: AccountProblem?
+    let onSignIn: () -> Void
     let onRemove: () -> Void
 
     var body: some View {
@@ -260,30 +267,44 @@ private struct AccountRow: View {
             ServiceIcon(kind: account.kind, size: 18)
             VStack(alignment: .leading) {
                 Text(verbatim: account.login)
-                Text(verbatim: hostDescription)
+                Text(verbatim: "\(account.kind.displayName) · \(account.webHost)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let problem, problem.requiresSignIn {
+                    Label(signInProblem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(problem.message)
+                        .accessibilityLabel(problem.message)
+                }
             }
             Spacer()
             if let problem {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.yellow)
-                    .help(problem)
-                    .accessibilityLabel(problem)
+                if problem.requiresSignIn {
+                    Button(signInTitle, action: onSignIn)
+                } else {
+                    // Temporary problems, like being offline, need nothing from the user.
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.yellow)
+                        .help(problem.message)
+                        .accessibilityLabel(problem.message)
+                }
             }
             Button("Remove", action: onRemove)
         }
         .padding(.vertical, 2)
         .contextMenu {
+            // Always offered, so a token can be replaced before it expires.
+            Button(signInTitle, action: onSignIn)
+            Divider()
             Button("Remove Account", role: .destructive, action: onRemove)
         }
     }
 
-    /// "GitHub · github.com", using the web host rather than the API host.
-    private var hostDescription: String {
-        let host = account.baseURL.host() ?? account.baseURL.absoluteString
-        let webHost = host.hasPrefix("api.") ? String(host.dropFirst(4)) : host
-        return "\(account.kind.displayName) · \(webHost)"
+    private var signInTitle: LocalizedStringKey { account.signInActionTitle }
+
+    private var signInProblem: LocalizedStringKey {
+        account.oauthClientID == nil ? "Token expired or revoked" : "Sign-in expired"
     }
 }
 
@@ -315,6 +336,23 @@ private struct AccountRow: View {
     return AccountsSettingsView()
         .environment(accounts)
         .environment(inbox)
+}
+
+#Preview("Accounts (problems)") {
+    let accounts = AccountStore(settings: PreviewSettings(), credentials: PreviewCredentials())
+    let github = URL(string: "https://api.github.com")!
+    let oauth = try! accounts.add(Account(kind: .github, baseURL: github, login: "heaths", userID: "1", oauthClientID: "app"), token: "x")
+    let token = try! accounts.add(Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "heaths", userID: "2"), token: "x")
+    let offline = try! accounts.add(Account(kind: .github, baseURL: github, login: "octocat", userID: "3"), token: "x")
+    let inbox = InboxStore.preview(accounts: accounts, items: [], fetchErrors: [
+        oauth.id: "GitHub no longer accepts this sign-in. Sign in again.",
+        token.id: "The GitLab token is invalid or was revoked.",
+        offline.id: "The Internet connection appears to be offline.",
+    ], signInErrors: [oauth.id, token.id])
+    return AccountsSettingsView()
+        .environment(accounts)
+        .environment(inbox)
+        .environment(PollEngine.preview(inbox: inbox))
 }
 
 /// In-memory stores so previews never touch iCloud or the Keychain.

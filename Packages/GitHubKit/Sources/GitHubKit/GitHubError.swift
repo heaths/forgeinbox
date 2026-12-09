@@ -55,6 +55,9 @@ public enum DeviceFlowError: String, Error, Sendable {
     /// The device code is wrong.
     case incorrectDeviceCode = "incorrect_device_code"
 
+    /// The refresh token was already used, expired or was revoked. Sign in again.
+    case badRefreshToken = "bad_refresh_token"
+
     /// The grant type is wrong. Indicates a bug in GitHubKit.
     case unsupportedGrantType = "unsupported_grant_type"
 
@@ -70,6 +73,7 @@ extension DeviceFlowError: LocalizedError {
         case .deviceFlowDisabled: String(localized: "Device flow isn't enabled for this OAuth app.", bundle: .module)
         case .incorrectClientCredentials: String(localized: "The OAuth app's client ID is wrong.", bundle: .module)
         case .incorrectDeviceCode: String(localized: "The device code is wrong. Start sign-in again.", bundle: .module)
+        case .badRefreshToken: String(localized: "GitHub no longer accepts this sign-in. Sign in again.", bundle: .module)
         case .unsupportedGrantType: String(localized: "Sign-in failed because of an unsupported grant type.", bundle: .module)
         case .unknown: String(localized: "Sign-in failed for an unknown reason.", bundle: .module)
         }

@@ -23,7 +23,7 @@ struct AddGitLabAccountModelTests {
     }
 
     @Test func needsTokenAndServer() {
-        let model = AddGitLabAccountModel(accounts: accounts)
+        let model = AddGitLabAccountModel(accounts: accounts, clientID: "")
         #expect(!model.canSubmit)
 
         model.personalAccessToken = "glpat-x"
@@ -52,7 +52,7 @@ struct AddGitLabAccountModelTests {
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer glpat-x")
             return (.stub(request), Data(#"{"id": 42, "username": "heaths", "name": "Heath"}"#.utf8))
         }
-        let model = AddGitLabAccountModel(accounts: accounts, session: session)
+        let model = AddGitLabAccountModel(accounts: accounts, clientID: "", session: session)
         model.personalAccessToken = " glpat-x\n"
 
         model.submit()
@@ -73,7 +73,7 @@ struct AddGitLabAccountModelTests {
         let session = StubURLProtocol.makeSession { request in
             (.stub(request, status: 401), Data(#"{"message":"401 Unauthorized"}"#.utf8))
         }
-        let model = AddGitLabAccountModel(accounts: accounts, session: session)
+        let model = AddGitLabAccountModel(accounts: accounts, clientID: "", session: session)
         model.personalAccessToken = "bad"
 
         model.submit()
@@ -82,5 +82,60 @@ struct AddGitLabAccountModelTests {
         #expect(model.phase == .editing)
         #expect(model.errorMessage != nil)
         #expect(accounts.accounts.isEmpty)
+    }
+
+    @Test func selfManagedBrowserSignInNeedsApplicationID() {
+        let model = AddGitLabAccountModel(accounts: accounts, clientID: "builtin")
+        #expect(model.method == .browser)
+        #expect(model.oauthClientID == "builtin")
+
+        model.host = .selfManaged
+        model.server = "gitlab.example.com"
+        #expect(model.method == .personalAccessToken)
+
+        model.method = .browser
+        #expect(!model.canSubmit)
+
+        model.customClientID = " mine "
+        #expect(model.oauthClientID == "mine")
+        #expect(model.canSubmit)
+    }
+
+    @Test func browserSignInSavesRefreshableTokenAndClientID() async throws {
+        let credentials = InMemoryCredentialStore()
+        let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: credentials)
+        let session = StubURLProtocol.makeSession { request in
+            switch request.url?.path {
+            case "/oauth/authorize_device":
+                // A zero interval keeps the test from waiting between polls.
+                return (.stub(request), Data(#"{"device_code":"dc","user_code":"U","verification_uri":"https://gitlab.example.com/oauth/device","expires_in":300,"interval":0}"#.utf8))
+            case "/oauth/token":
+                return (.stub(request), Data(#"{"access_token":"a","token_type":"Bearer","expires_in":7200,"refresh_token":"r","scope":"api","created_at":1}"#.utf8))
+            case "/api/v4/user":
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer a")
+                return (.stub(request), Data(#"{"id": 42, "username": "heaths", "name": "Heath"}"#.utf8))
+            default:
+                return (.stub(request, status: 404), Data())
+            }
+        }
+        let model = AddGitLabAccountModel(accounts: accounts, clientID: "", session: session)
+        model.host = .selfManaged
+        model.server = "gitlab.example.com"
+        model.method = .browser
+        model.customClientID = "mine"
+
+        model.submit()
+        await model.waitForSubmission()
+
+        guard case .finished(let account) = model.phase else {
+            Issue.record("Expected finished, got \(model.phase); error: \(model.errorMessage ?? "none")")
+            return
+        }
+        #expect(account.oauthClientID == "mine")
+        let stored = try #require(try credentials.token(for: account.id))
+        let token = StoredToken(storageString: stored)
+        #expect(token.accessToken == "a")
+        #expect(token.refreshToken == "r")
+        #expect(token.expiresAt != nil)
     }
 }

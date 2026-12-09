@@ -18,6 +18,9 @@ public enum GitLabError: Error, Sendable {
 
     /// Any other unsuccessful status. `message` is GitLab's error message, when given.
     case unexpectedStatus(ResponseMetadata, message: String?)
+
+    /// Sign-in or token refresh failed. See ``OAuthError``.
+    case oauth(OAuthError)
 }
 
 extension GitLabError: LocalizedError {
@@ -39,6 +42,50 @@ extension GitLabError: LocalizedError {
                 String(localized: "GitLab returned \(metadata.statusCode): \($0)", bundle: .module,
                        comment: "An HTTP status code and GitLab's error message, e.g. \"GitLab returned 404: Not Found\".")
             } ?? String(localized: "GitLab returned status \(metadata.statusCode).", bundle: .module, comment: "The argument is an HTTP status code.")
+        case .oauth(let error):
+            error.errorDescription
+        }
+    }
+}
+
+/// Terminal errors from the OAuth device flow and token refresh.
+public enum OAuthError: String, Error, Sendable {
+    /// The user code expired before the user authorized the app. Start over.
+    case expiredToken = "expired_token"
+
+    /// The user declined to authorize the app.
+    case accessDenied = "access_denied"
+
+    /// The device code or refresh token was already used, expired or was revoked.
+    case invalidGrant = "invalid_grant"
+
+    /// The client ID is wrong, or the application is confidential.
+    case invalidClient = "invalid_client"
+
+    /// The application may not use this grant, for example because the device flow is off.
+    case unauthorizedClient = "unauthorized_client"
+
+    /// The application doesn't allow the requested scope.
+    case invalidScope = "invalid_scope"
+
+    /// The server doesn't support this grant, such as the device flow before GitLab 17.2.
+    case unsupportedGrantType = "unsupported_grant_type"
+
+    /// GitLab returned an error this version doesn't know.
+    case unknown
+}
+
+extension OAuthError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .expiredToken: String(localized: "The code expired. Start sign-in again.", bundle: .module)
+        case .accessDenied: String(localized: "Authorization was declined on GitLab.", bundle: .module)
+        case .invalidGrant: String(localized: "GitLab no longer accepts this sign-in. Sign in again.", bundle: .module)
+        case .invalidClient: String(localized: "The OAuth application ID is wrong, or the application is confidential.", bundle: .module)
+        case .unauthorizedClient: String(localized: "This OAuth application can't use device sign-in.", bundle: .module)
+        case .invalidScope: String(localized: "The OAuth application doesn't allow the api scope.", bundle: .module)
+        case .unsupportedGrantType: String(localized: "This GitLab server doesn't support device sign-in. Use a personal access token.", bundle: .module)
+        case .unknown: String(localized: "Sign-in failed for an unknown reason.", bundle: .module)
         }
     }
 }

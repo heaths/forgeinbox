@@ -305,3 +305,12 @@ extension GitHubError: RetryAfterProviding {
         }
     }
 }
+
+extension GitHubError: SignInRequiring {
+    public var requiresSignIn: Bool {
+        switch self {
+        case .unauthorized, .deviceFlow(.badRefreshToken): true
+        default: false
+        }
+    }
+}
