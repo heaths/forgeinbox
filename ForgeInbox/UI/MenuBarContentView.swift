@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// The window shown from the menu bar icon: problems, the inbox list and the toolbar.
@@ -39,7 +40,10 @@ struct MenuBarContentView: View {
         .frame(maxHeight: maxHeight)
         // The window takes the content's natural height (up to the max) instead of a fixed one.
         .fixedSize(horizontal: false, vertical: true)
-        .task { await pollEngine.poll(.inboxOpened) }
+        .task {
+            Logger.UI.polling.info("Inbox opened")
+            await pollEngine.poll(.inboxOpened)
+        }
         .onChange(of: appearsActive, initial: true) {
             inbox.isListVisible = appearsActive
             if appearsActive {

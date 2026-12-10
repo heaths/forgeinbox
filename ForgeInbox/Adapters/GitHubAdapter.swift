@@ -1,5 +1,6 @@
 import Foundation
 import GitHubKit
+import os
 
 /// Adapts GitHubKit's notifications API to ``ForgeAdapter`` for one github.com or GitHub
 /// Enterprise Server account.
@@ -32,6 +33,19 @@ actor GitHubAdapter: ForgeAdapter {
     }
 
     func fetch() async throws -> FetchResult {
+        let result = try await OSSignposter.read.withInterval("Fetch inbox", account: account.id,
+                                                                    outcome: { $0.changed ? "Fetched inbox" : "Inbox unchanged" }) {
+            try await fetchItems()
+        }
+        if result.changed {
+            Logger.Network.read.notice("Fetched \(result.items.count) items for account \(self.account.id, privacy: .public)")
+        } else {
+            Logger.Network.read.info("Inbox unchanged for account \(self.account.id, privacy: .public)")
+        }
+        return result
+    }
+
+    private func fetchItems() async throws -> FetchResult {
         let token = try await token()
         let requestedAt = Date.now
 
@@ -66,8 +80,11 @@ actor GitHubAdapter: ForgeAdapter {
     }
 
     func markRead(_ item: InboxItem) async throws {
-        try await client.markThreadRead(id: item.serviceID, token: token())
+        try await OSSignposter.read.withInterval("Mark read", account: account.id, outcome: { "Marked read" }) {
+            try await client.markThreadRead(id: item.serviceID, token: token())
+        }
         snapshot?.remove { $0.id == item.serviceID }
+        Logger.Network.read.notice("Marked thread \(item.serviceID, privacy: .private(mask: .hash)) read for account \(self.account.id, privacy: .public)")
     }
 
     // The bulk calls take last_read_at: GitHub leaves anything updated after it unread. Using
@@ -77,8 +94,11 @@ actor GitHubAdapter: ForgeAdapter {
 
     func markAllRead() async throws {
         guard let cutoff = snapshot?.fetchedAt else { return }
-        try await client.markAllRead(lastReadAt: cutoff, token: token())
+        try await OSSignposter.read.withInterval("Mark all read", account: account.id, outcome: { "Marked all read" }) {
+            try await client.markAllRead(lastReadAt: cutoff, token: token())
+        }
         snapshot?.remove { _ in true }
+        Logger.Network.read.notice("Marked all read for account \(self.account.id, privacy: .public)")
     }
 
     func markRepositoryRead(fullName: String) async throws {
@@ -86,8 +106,11 @@ actor GitHubAdapter: ForgeAdapter {
         // fullName is "owner/repo"; GitHubKit takes the two parts separately.
         let parts = fullName.split(separator: "/", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return }
-        try await client.markRepositoryRead(owner: parts[0], repo: parts[1], lastReadAt: cutoff, token: token())
+        try await OSSignposter.read.withInterval("Mark repository read", account: account.id, outcome: { "Marked repository read" }) {
+            try await client.markRepositoryRead(owner: parts[0], repo: parts[1], lastReadAt: cutoff, token: token())
+        }
         snapshot?.remove { $0.repository.fullName == fullName }
+        Logger.Network.read.notice("Marked repository \(fullName, privacy: .private(mask: .hash)) read for account \(self.account.id, privacy: .public)")
     }
 
     // MARK: - Details
@@ -105,6 +128,9 @@ actor GitHubAdapter: ForgeAdapter {
         // Fetch concurrently. Child tasks can't touch actor state, so each returns its
         // result and the loop below (back on the actor) stores it.
         let client = client
+        let signpost = OSSignposter.read.beginInterval("Fetch details", id: OSSignposter.read.makeSignpostID(),
+                                                       "account: \(self.account.id, privacy: .public), \(stale.count) subjects")
+        var failures = 0
         await withTaskGroup(of: (NotificationThread, Details?).self) { group in
             for thread in stale {
                 group.addTask {
@@ -122,8 +148,14 @@ actor GitHubAdapter: ForgeAdapter {
             for await (thread, details) in group {
                 if let details {
                     detailsCache[thread.id] = CachedDetails(updatedAt: thread.updatedAt, details: details)
+                } else {
+                    failures += 1
                 }
             }
+        }
+        OSSignposter.read.endInterval("Fetch details", signpost, "Fetched \(stale.count - failures) of \(stale.count) details")
+        if failures > 0 {
+            Logger.Network.read.error("Couldn't fetch \(failures) of \(stale.count) subject details for account \(self.account.id, privacy: .public)")
         }
 
         // Drop entries for threads that are gone so the cache doesn't grow forever.

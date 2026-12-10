@@ -1,5 +1,6 @@
 import Foundation
 import GitLabKit
+import os
 
 /// Adapts GitLabKit's to-do list to ``ForgeAdapter`` for one GitLab.com or self-managed account.
 ///
@@ -33,6 +34,19 @@ actor GitLabAdapter: ForgeAdapter {
     }
 
     func fetch() async throws -> FetchResult {
+        let result = try await OSSignposter.read.withInterval("Fetch inbox", account: account.id,
+                                                                    outcome: { $0.changed ? "Fetched inbox" : "Inbox unchanged" }) {
+            try await fetchItems()
+        }
+        if result.changed {
+            Logger.Network.read.notice("Fetched \(result.items.count) items for account \(self.account.id, privacy: .public)")
+        } else {
+            Logger.Network.read.info("Inbox unchanged for account \(self.account.id, privacy: .public)")
+        }
+        return result
+    }
+
+    private func fetchItems() async throws -> FetchResult {
         let token = try await token()
 
         // GitLab answers 304 to a matching ETag, though it doesn't document it. Send the
@@ -67,8 +81,11 @@ actor GitLabAdapter: ForgeAdapter {
 
     func markRead(_ item: InboxItem) async throws {
         guard let id = Int(item.serviceID) else { return }
-        try await client.markTodoDone(id: id, token: token())
+        try await OSSignposter.read.withInterval("Mark read", account: account.id, outcome: { "Marked read" }) {
+            try await client.markTodoDone(id: id, token: token())
+        }
         snapshot?.remove([item.serviceID])
+        Logger.Network.read.notice("Marked to-do \(item.serviceID, privacy: .private(mask: .hash)) done for account \(self.account.id, privacy: .public)")
     }
 
     /// Marks each to-do from the last fetch done.
@@ -84,6 +101,8 @@ actor GitLabAdapter: ForgeAdapter {
         // below, back on the actor, records it.
         var done: Set<String> = []
         var firstError: (any Error)?
+        let signpost = OSSignposter.read.beginInterval("Mark all read", id: OSSignposter.read.makeSignpostID(),
+                                                       "account: \(self.account.id, privacy: .public), \(items.count) to-dos")
         await withTaskGroup(of: (String, (any Error)?).self) { group in
             for item in items {
                 guard let id = Int(item.serviceID) else { continue }
@@ -106,7 +125,13 @@ actor GitLabAdapter: ForgeAdapter {
         }
 
         snapshot?.remove(done)
-        if let firstError { throw firstError }
+        if let firstError {
+            OSSignposter.read.endInterval("Mark all read", signpost, "failed: \(firstError.logDescription, privacy: .public)")
+            Logger.Network.read.error("Marked \(done.count) of \(items.count) to-dos done for account \(self.account.id, privacy: .public)")
+            throw firstError
+        }
+        OSSignposter.read.endInterval("Mark all read", signpost, "Marked all read")
+        Logger.Network.read.notice("Marked all \(done.count) to-dos done for account \(self.account.id, privacy: .public)")
     }
 
     func markRepositoryRead(fullName: String) async throws {

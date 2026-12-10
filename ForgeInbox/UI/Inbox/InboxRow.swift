@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// How inbox rows show their details, which depends on the list's grouping and sort.
@@ -76,6 +77,7 @@ struct InboxRow: View {
     private func open() {
         // The browser can't report when the page loads, so accepting the URL is as far as we can see.
         openURL(item.webURL) { accepted in
+            Logger.UI.read.info("Open item \(item.serviceID, privacy: .private(mask: .hash)) for account \(item.accountID, privacy: .public): \(accepted ? "accepted" : "refused", privacy: .public)")
             if accepted { onMarkRead() }
         }
     }
