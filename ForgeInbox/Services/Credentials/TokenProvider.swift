@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Hands out a usable token for one account, refreshing an expiring one first.
 ///
@@ -54,6 +55,7 @@ actor TokenProvider {
         let stored = try load()
         guard stored.needsRefresh(at: now()) else { return stored }
         guard let refresh, let refreshToken = stored.refreshToken, refreshToken != rejectedRefreshToken else {
+            Logger.Network.auth.error("Token for account \(self.accountID, privacy: .public) expired and can't be refreshed")
             throw TokenError.signInRequired
         }
 
@@ -66,20 +68,28 @@ actor TokenProvider {
 
     private func performRefresh(of stored: StoredToken, using refresh: Refresh) async throws -> StoredToken {
         do {
-            let refreshed = try await refresh(stored)
+            let refreshed = try await OSSignposter.auth.withInterval("Refresh token", account: accountID, outcome: { _ in "Token refreshed" }) {
+                try await refresh(stored)
+            }
             // Save before returning: the old refresh token no longer works.
             save(refreshed)
+            Logger.Network.auth.notice("Refreshed token for account \(self.accountID, privacy: .public)")
             return refreshed
         } catch TokenRefreshError.rejected {
             // Another Mac may have refreshed first and its token synced here meanwhile.
             let latest = try load()
             if latest.refreshToken != stored.refreshToken {
+                Logger.Network.auth.notice("Refresh token rejected for account \(self.accountID, privacy: .public); using a newer synced token")
                 return latest.needsRefresh(at: now()) ? try await performRefresh(of: latest, using: refresh) : latest
             }
             // Not here yet, or this Mac's refresh succeeded on the server but the reply was lost.
             // Wait for a newer token to sync rather than spend this one again.
+            Logger.Network.auth.error("Refresh token rejected for account \(self.accountID, privacy: .public); waiting for a synced token or sign-in")
             rejectedRefreshToken = stored.refreshToken
             throw TokenError.signInRequired
+        } catch {
+            Logger.Network.auth.error("Couldn't refresh token for account \(self.accountID, privacy: .public): \(error.logDescription, privacy: .public) \(error.localizedDescription, privacy: .private)")
+            throw error
         }
     }
 
@@ -88,6 +98,7 @@ actor TokenProvider {
             try credentials.setToken(token.storageString, for: accountID)
             unsaved = nil
         } catch {
+            Logger.Network.auth.error("Couldn't save refreshed token for account \(self.accountID, privacy: .public): \(error.logDescription, privacy: .public)")
             unsaved = token
         }
     }
@@ -98,7 +109,10 @@ actor TokenProvider {
             save(unsaved)
             return unsaved
         }
-        guard let stored = try credentials.token(for: accountID) else { throw CredentialError.missingToken }
+        guard let stored = try credentials.token(for: accountID) else {
+            Logger.Network.auth.error("No stored token for account \(self.accountID, privacy: .public)")
+            throw CredentialError.missingToken
+        }
         return StoredToken(storageString: stored)
     }
 }

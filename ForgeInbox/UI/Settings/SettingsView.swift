@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// The Settings window.
@@ -202,9 +203,11 @@ private struct AccountsSettingsView: View {
     private func remove(_ id: Account.ID) {
         do {
             try accountStore.remove(id)
+            Logger.UI.auth.info("Removed account \(id, privacy: .public)")
             errorMessage = nil
             inbox.syncAdapters()
         } catch {
+            Logger.UI.auth.error("Couldn't remove account \(id, privacy: .public): \(error.logDescription, privacy: .public)")
             errorMessage = error.localizedDescription
         }
     }
@@ -212,9 +215,11 @@ private struct AccountsSettingsView: View {
     private func removeAll() {
         do {
             try accountStore.removeAll()
+            Logger.UI.auth.info("Removed all accounts")
             errorMessage = nil
             inbox.syncAdapters()
         } catch {
+            Logger.UI.auth.error("Couldn't remove all accounts: \(error.logDescription, privacy: .public)")
             errorMessage = error.localizedDescription
         }
     }

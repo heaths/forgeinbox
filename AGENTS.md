@@ -46,6 +46,7 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - Adapter errors conform to `RetryAfterProviding` so the engine honors Retry-After / rate-limit resets, and to `SignInRequiring` so Settings (a sheet) and the menu bar banner (the `WindowID.signIn` window) offer Sign In… (OAuth) or Update Token… (PAT) via `SignInView`, which reuses the Add Account models with `init(reauthenticating:)` and rejects a different user.
 - New forge: `InboxStore.makeAdapter` passes the store's `session` to the Kit client; add a `Fake<Forge>` beside `FakeGitHub`.
 - Brand rules per plan (e.g. never GitHub logo as app icon; GitLab: no logo, "GitLab™" + notice). `ForgeKind.allowsLogo` false → `ServiceIcon` is an empty slot; rows omit it.
+- Logging (`Services/Diagnostics/Logging.swift`): `Logger.UI.*` / `Logger.Network.*` × `auth`/`polling`/`read` (subsystems `dev.heaths.ForgeInbox.UI`/`.Network`). Levels: polling `debug`, UI actions `info`, network calls `notice`/`error` (unchanged polls `info`). Identify accounts by `Account.id` (public); never log login, host, token, repo or title; item IDs `.private(mask: .hash)`; errors via `error.logDescription` (public) + `localizedDescription` (private). Wrap forge calls in `OSSignposter.auth`/`.read` `withInterval(_:account:outcome:)`, whose outcome ends the interval with a specific past-tense result ("Marked read"); no separate `emitEvent`. No logging in Kits.
 - GitLab: to-dos API, PAT or device-flow OAuth (2 h tokens, refreshed); mark read = mark to-do done (needs `api` scope).
 
 ## Localization

@@ -140,7 +140,7 @@ final class PollEngine {
     /// every trigger waits out a server's `Retry-After` or rate-limit reset.
     func poll(_ trigger: PollTrigger) async {
         if conditions.isPaused && trigger != .user {
-            Logger.polling.debug("Skipped \(trigger.rawValue, privacy: .public) poll: paused")
+            Logger.Network.polling.debug("Skipped \(trigger.rawValue, privacy: .public) poll: paused")
             return
         }
 
@@ -149,12 +149,13 @@ final class PollEngine {
         schedules = schedules.filter { accountIDs.contains($0.key) }
 
         let due = accountIDs.filter { schedules[$0, default: .init()].isDue(at: start, for: trigger) }
-        Logger.polling.debug("\(trigger.rawValue, privacy: .public) poll: \(due.count) of \(accountIDs.count) accounts due")
+        Logger.Network.polling.debug("\(trigger.rawValue, privacy: .public) poll: \(due.count) of \(accountIDs.count) accounts due")
         guard !due.isEmpty else { return }
 
         let outcomes = await inbox.refresh(only: due)
         for (id, outcome) in outcomes {
             schedules[id, default: .init()].record(outcome, at: start)
+            Logger.Network.polling.debug("Account \(id, privacy: .public): \(String(describing: outcome), privacy: .public), \(self.schedules[id]?.failures ?? 0) failures in a row")
         }
     }
 }
@@ -223,11 +224,6 @@ private nonisolated struct AccountSchedule {
             blockedUntil = retryAfter.map { start + $0 }
         }
     }
-}
-
-extension Logger {
-    /// Scheduling and polling decisions. Filter Console by this category to watch them.
-    nonisolated static let polling = Logger(subsystem: "dev.heaths.ForgeInbox", category: "Polling")
 }
 
 // MARK: - Previews

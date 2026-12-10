@@ -2,6 +2,7 @@ import Foundation
 import GitHubKit
 import GitLabKit
 import Observation
+import os
 
 /// Every account's current items, plus refresh and mark-read actions for the UI.
 ///
@@ -105,6 +106,7 @@ final class InboxStore {
                     do {
                         return (id, .fetched(try await adapter.fetch()))
                     } catch {
+                        Logger.Network.read.error("Couldn't fetch inbox for account \(id, privacy: .public): \(error.logDescription, privacy: .public) \(error.localizedDescription, privacy: .private)")
                         let problem = AccountProblem(message: error.localizedDescription,
                                                      requiresSignIn: (error as? SignInRequiring)?.requiresSignIn ?? false)
                         return (id, .failure(problem, retryAfter: (error as? RetryAfterProviding)?.retryAfter))
@@ -156,6 +158,7 @@ final class InboxStore {
 
         for account in current.values where adapters[account.id] == nil {
             if let adapter = makeAdapter(for: account) {
+                Logger.Network.read.debug("Created \(account.kind.rawValue, privacy: .public) adapter for account \(account.id, privacy: .public)")
                 adapters[account.id] = adapter
             } else {
                 accountErrors[account.id] = AccountProblem(
@@ -224,6 +227,7 @@ final class InboxStore {
 
     /// Marks one item read, removing it right away and restoring it if the request fails.
     func markRead(_ item: InboxItem) async {
+        Logger.UI.read.info("Mark read: item \(item.serviceID, privacy: .private(mask: .hash)) for account \(item.accountID, privacy: .public)")
         await markRead([item]) { adapter, items in
             for item in items {
                 try await adapter.markRead(item)
@@ -237,6 +241,7 @@ final class InboxStore {
     /// the last refresh stays unread. With a type filter on, items are marked one at a time so
     /// hidden items stay unread.
     func markAllRead(in section: InboxSection, grouping: InboxGrouping, filterIsActive: Bool) async {
+        Logger.UI.read.info("Mark all read: \(section.items.count) items grouped by \(grouping.rawValue, privacy: .public), filtered: \(filterIsActive)")
         await markRead(section.items) { adapter, items in
             guard let first = items.first else { return }
             let capabilities = adapter.capabilities
@@ -274,6 +279,7 @@ final class InboxStore {
                         try await operation(adapter, accountItems)
                         return (accountID, nil)
                     } catch {
+                        Logger.Network.read.error("Couldn't mark \(accountItems.count) items read for account \(accountID, privacy: .public): \(error.logDescription, privacy: .public) \(error.localizedDescription, privacy: .private)")
                         return (accountID, error.localizedDescription)
                     }
                 }

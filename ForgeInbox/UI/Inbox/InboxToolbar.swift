@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// The icon buttons along the bottom of the inbox window.
@@ -54,6 +55,7 @@ struct InboxToolbar: View {
             Spacer()
 
             Button {
+                Logger.UI.polling.info("Refresh requested")
                 Task { await pollEngine.poll(.user) }
             } label: {
                 Image(systemName: "arrow.clockwise")

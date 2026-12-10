@@ -11,7 +11,7 @@ final class MacPollConditionsProvider: PollConditionsProvider {
     private(set) var current = PollConditions() {
         didSet {
             guard current != oldValue else { return }
-            Logger.polling.debug("Conditions changed: \(String(describing: self.current), privacy: .public)")
+            Logger.Network.polling.debug("Conditions changed: \(String(describing: self.current), privacy: .public)")
             continuation.yield(current)
         }
     }

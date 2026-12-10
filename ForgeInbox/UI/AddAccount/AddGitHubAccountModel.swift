@@ -1,6 +1,7 @@
 import Foundation
 import GitHubKit
 import Observation
+import os
 
 /// Signs in to GitHub.com or GitHub Enterprise Server and saves the account.
 @Observable
@@ -128,17 +129,22 @@ final class AddGitHubAccountModel {
         guard canSubmit, let apiBaseURL else { return }
         errorMessage = nil
         let clientID = method == .browser ? oauthClientID : nil
+        logSubmission(usesBuiltInClientID: clientID != nil && clientID == builtInClientID)
         task = Task {
             do {
-                let token = if let clientID {
-                    try await signInWithBrowser(apiBaseURL: apiBaseURL, clientID: clientID)
-                } else {
-                    AccessToken(personalAccessToken.trimmingCharacters(in: .whitespaces))
+                try await OSSignposter.auth.withInterval("Sign in", account: existing?.id, outcome: { "Authentication complete" }) {
+                    let token = if let clientID {
+                        try await signInWithBrowser(apiBaseURL: apiBaseURL, clientID: clientID)
+                    } else {
+                        AccessToken(personalAccessToken.trimmingCharacters(in: .whitespaces))
+                    }
+                    try await save(token, apiBaseURL: apiBaseURL, clientID: clientID)
                 }
-                try await save(token, apiBaseURL: apiBaseURL, clientID: clientID)
             } catch is CancellationError {
+                Logger.UI.auth.info("Sign-in cancelled")
                 phase = .editing
             } catch {
+                Logger.Network.auth.error("Sign-in failed: \(error.logDescription, privacy: .public) \(error.localizedDescription, privacy: .private)")
                 errorMessage = error.localizedDescription
                 phase = .editing
             }
@@ -159,6 +165,19 @@ final class AddGitHubAccountModel {
 
     // MARK: - Steps
 
+    /// Logs how sign-in starts, without the host, token or client ID.
+    private func logSubmission(usesBuiltInClientID: Bool) {
+        let method = switch method {
+        case .browser: usesBuiltInClientID ? "browser" : "browser with custom client ID"
+        case .personalAccessToken: "personal access token"
+        }
+        if let existing {
+            Logger.UI.auth.info("Signing in again to account \(existing.id, privacy: .public) with \(method, privacy: .public)")
+        } else {
+            Logger.UI.auth.info("Adding \(self.host == .dotcom ? "hosted" : "self-hosted", privacy: .public) github account with \(method, privacy: .public)")
+        }
+    }
+
     private func signInWithBrowser(apiBaseURL: URL, clientID: String) async throws -> AccessToken {
         let flow = DeviceFlow(
             clientID: clientID,
@@ -166,9 +185,13 @@ final class AddGitHubAccountModel {
             session: session
         )
         phase = .requestingCode
-        let code = try await flow.requestCode()
+        let code = try await OSSignposter.auth.withInterval("Request device code", account: existing?.id, outcome: { _ in "Received device code" }) {
+            try await flow.requestCode()
+        }
         phase = .waitingForAuthorization(code)
-        return try await flow.waitForToken(code)
+        return try await OSSignposter.auth.withInterval("Wait for authorization", account: existing?.id, outcome: { _ in "Authorized" }) {
+            try await flow.waitForToken(code)
+        }
     }
 
     /// Looks up who the token belongs to, then saves the account and token.
@@ -176,13 +199,18 @@ final class AddGitHubAccountModel {
     /// - Parameter clientID: The OAuth app that issued the token, kept so it can be refreshed.
     private func save(_ token: AccessToken, apiBaseURL: URL, clientID: String?) async throws {
         phase = .verifying
-        let user = try await GitHubClient(baseURL: apiBaseURL, session: session).authenticatedUser(token: token)
+        let session = session
+        let user = try await OSSignposter.auth.withInterval("Verify token", account: existing?.id, outcome: { _ in "Token verified" }) {
+            try await GitHubClient(baseURL: apiBaseURL, session: session).authenticatedUser(token: token)
+        }
         try Task.checkCancellation()
         if let existing, existing.userID != String(user.id) {
             throw AccountMismatchError(expected: existing.login, actual: user.login, isPersonalAccessToken: clientID == nil)
         }
         let account = Account(kind: .github, baseURL: apiBaseURL, login: user.login, userID: String(user.id), oauthClientID: clientID)
-        phase = .finished(try accounts.add(account, token: StoredToken(token).storageString))
+        let saved = try accounts.add(account, token: StoredToken(token).storageString)
+        Logger.Network.auth.notice("Authentication complete for account \(saved.id, privacy: .public)")
+        phase = .finished(saved)
     }
 
     /// Turns "ghe.example.com" or "https://ghe.example.com/" into "https://ghe.example.com/api/v3".

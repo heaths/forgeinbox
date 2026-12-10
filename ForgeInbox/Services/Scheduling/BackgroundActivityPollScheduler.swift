@@ -38,13 +38,13 @@ final class BackgroundActivityPollScheduler: PollScheduler {
         activity.schedule(Self.makeBlock(activity: activity, tick: tick))
         self.activity = activity
 
-        Logger.polling.debug("Scheduled polling every \(seconds, format: .fixed(precision: 0)) s")
+        Logger.Network.polling.debug("Scheduled polling every \(seconds, format: .fixed(precision: 0)) s")
     }
 
     func stop() {
         activity?.invalidate()
         activity = nil
-        Logger.polling.debug("Stopped scheduled polling")
+        Logger.Network.polling.debug("Stopped scheduled polling")
     }
 
     /// Builds the block the system calls on a background queue.
