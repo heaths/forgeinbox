@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 /// The app entry point: a menu bar extra with no Dock icon (`LSUIElement`), plus the
@@ -26,11 +27,15 @@ struct ForgeInboxApp: App {
         _accountStore = State(initialValue: accountStore)
         let inbox = InboxStore(accounts: accountStore)
         _inbox = State(initialValue: inbox)
-        _pollEngine = State(initialValue: PollEngine(
+        let pollEngine = PollEngine(
             inbox: inbox,
             scheduler: BackgroundActivityPollScheduler(),
             conditions: MacPollConditionsProvider()
-        ))
+        )
+        _pollEngine = State(initialValue: pollEngine)
+
+        // App Intents such as RefreshInboxIntent get the engine through @Dependency.
+        AppDependencyManager.shared.add(dependency: pollEngine)
     }
 
     /// Whether Xcode is hosting this process to render previews.
