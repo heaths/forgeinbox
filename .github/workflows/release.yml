@@ -104,6 +104,20 @@ jobs:
           MARKETING_VERSION="$VERSION"
           CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
+      # Crash reports from a shipped build can only be symbolicated with its own dSYMs.
+      - name: Collect dSYMs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dsyms="$RUNNER_TEMP/ForgeInbox.xcarchive/dSYMs"
+          if ! compgen -G "$dsyms/*.dSYM" > /dev/null; then
+            echo "::error::No dSYMs in the archive; check DEBUG_INFORMATION_FORMAT for Release."
+            exit 1
+          fi
+          dwarfdump --uuid "$dsyms"/*.dSYM
+          mkdir -p "$RUNNER_TEMP/dist"
+          ditto -c -k --keepParent "$dsyms" "$RUNNER_TEMP/dist/ForgeInbox-$VERSION-dSYMs.zip"
+
       - name: Export
         env:
           TEAM_ID: ${{ vars.APPLE_TEAM_ID }}

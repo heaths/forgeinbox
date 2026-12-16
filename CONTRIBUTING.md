@@ -54,7 +54,7 @@ flowchart TD
         publish["release<br/>environment: github"]
         brew["brew<br/>calls brew.yml"]
         test -->|tests pass| signing
-        signing -->|DMG and .sha256 artifact| publish
+        signing -->|DMG, .sha256 and dSYMs artifact| publish
         signing -->|sha256 output| brew
     end
 
@@ -64,14 +64,14 @@ flowchart TD
 
     brew --> bump
     apple[("Apple notary service")] <-->|notarize and staple| signing
-    publish -->|draft, upload, publish| gh[("GitHub Release<br/>ForgeInbox-version.dmg")]
+    publish -->|draft, upload, publish| gh[("GitHub Release<br/>ForgeInbox-version.dmg<br/>ForgeInbox-version-dSYMs.zip")]
     bump -->|pull request| tap[("heaths/homebrew-tap<br/>Casks/forge-inbox.rb")]
     manual(["Run brew.yml by hand"]) -.->|downloads and verifies DMG| bump
 ```
 
 - **test** runs the same tests as pull requests, so a tag on a failing commit can't ship.
-- **signing** runs on the `xcode-27` runner. It imports the certificate into a temporary keychain, archives and exports the app with [ExportOptions.plist](.github/release/ExportOptions.plist), packages and signs `ForgeInbox-<version>.dmg`, notarizes and staples it, then attests its build provenance. Only this job can read the Apple secrets, and it deletes them when it's done.
-- **release** verifies the attestation, then creates a draft release with the DMG and checksum and publishes it, the order immutable releases require.
+- **signing** runs on the `xcode-27` runner. It imports the certificate into a temporary keychain, archives the app, zips the archive's dSYMs as `ForgeInbox-<version>-dSYMs.zip` (failing if there are none), exports the app with [ExportOptions.plist](.github/release/ExportOptions.plist), packages and signs `ForgeInbox-<version>.dmg`, notarizes and staples it, then attests its build provenance. Only this job can read the Apple secrets, and it deletes them when it's done.
+- **release** verifies the attestation, then creates a draft release with the DMG, its checksum and the dSYMs zip and publishes it, the order immutable releases require. Only the DMG is checksummed and attested. To symbolicate a crash report from a release, download its dSYMs zip, unzip it, and check that `dwarfdump --uuid` matches the report's binary image UUID.
 - **brew** runs alongside **release** and opens a pull request on the tap with the new version and checksum. Run by hand, it downloads the published DMG and verifies its attestation instead.
 
 ### Environments, variables, and secrets
