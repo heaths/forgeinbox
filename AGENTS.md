@@ -19,6 +19,7 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - `ForgeInbox/Models/` InboxItem, Account, ForgeKind, ItemKind/State/Reason.
 - `ForgeInbox/Adapters/` ForgeAdapter protocol (actor per account; holds items+validators together in memory) + one adapter per Kit.
 - `ForgeInbox/Polling/` InboxStore (items per account, refresh, optimistic mark-read), PollEngine (per-account due times; scheduler is only a tick source), IntervalPolicy (pure wait math).
+- `ForgeInbox/Intents/` App Intents + `ForgeInboxShortcuts` (App Shortcuts for Spotlight/Siri/Shortcuts). Intents get services via `@Dependency`, registered with `AppDependencyManager` in `ForgeInboxApp.init` (not for previews); leave intent structs at default `MainActor` isolation (`nonisolated` breaks `@Dependency` storage).
 - `ForgeInbox/Presentation/` `sections(for:accounts:grouping:sort:filter:)` pure func + InboxGrouping/Sort/Filter.
 - `ForgeInbox/UI/` `MenuBarContentView`, `Inbox/` (rows, headers, toolbar), `Components/` (ServiceIcon, StateIconView, AvatarView, MenuBarLabel: accent dot for new items), `AddAccount/`, `Settings/`.
 - `ForgeInbox/Services/<Area>/` Accounts (AccountStore), Credentials (Keychain), State (SyncedSettingsStore), Networking (api + images sessions), LaunchAtLogin, Scheduling (PollScheduler + NSBackgroundActivityScheduler), Conditions (PollConditionsProvider + Mac power/network/sleep signals); later Notifications. Platform imports only here, behind `#if os(...)`.
