@@ -6,16 +6,31 @@
     {
       "layers" : [
         {
-          "image-name" : "3-hammer.svg",
-          "name" : "3-hammer"
+          "image-name" : "3-sparks.svg",
+          "name" : "3-sparks"
         },
         {
-          "image-name" : "2-document.svg",
-          "name" : "2-document"
+          "image-name" : "2-anvil.svg",
+          "name" : "2-anvil",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
         },
         {
+          "hidden" : false,
           "image-name" : "1-background.svg",
-          "name" : "1-background"
+          "name" : "1-background",
+          "position" : {
+            "scale" : 1.1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
         }
       ],
       "shadow" : {
