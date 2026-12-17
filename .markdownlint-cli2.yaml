@@ -1,0 +1,12 @@
+$schema: https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/main/schema/markdownlint-cli2-config-schema.json
+config:
+  line-length: false
+  no-inline-html:
+    allowed_elements:
+      - img
+globs:
+  - "**/*.md"
+ignores:
+  - ".claude/**"
+  - "**/.build/**"
+  - "**/node_modules/**"
