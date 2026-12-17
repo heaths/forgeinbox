@@ -90,6 +90,7 @@ jobs:
 
       # Signing settings come from the app target's Release configuration. A provisioning
       # profile passed here would also apply to the Swift package targets, which fails.
+      # The commit and build date fill Config/ForgeInbox-Info.plist for the About pane.
       - name: Archive
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -103,6 +104,8 @@ jobs:
           OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN"
           MARKETING_VERSION="$VERSION"
           CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+          FORGE_INBOX_COMMIT="$GITHUB_SHA"
+          FORGE_INBOX_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
       # Crash reports from a shipped build can only be symbolicated with its own dSYMs.
       - name: Collect dSYMs

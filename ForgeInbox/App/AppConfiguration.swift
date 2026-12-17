@@ -16,6 +16,9 @@ enum AppConfiguration {
     /// The application is non-confidential with the `api` scope; GitLab tokens always expire
     /// and come with refresh tokens.
     static let gitLabClientID: String = "2545ae11a5dda3fb9fe4ebcfd22a16c9cc129bdffab617781aa3c01858bc913f"
+
+    /// Where users report problems and ask for help.
+    static let supportURL = URL(string: "https://github.com/heaths/forgeinbox/issues")!
 }
 
 extension AppConfiguration {

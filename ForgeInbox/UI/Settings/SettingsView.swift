@@ -15,6 +15,9 @@ struct SettingsView: View {
             Tab(String(localized: "Accounts"), systemImage: "person.crop.circle") {
                 AccountsSettingsView()
             }
+            Tab(String(localized: "About"), systemImage: "info.circle") {
+                AboutSettingsView()
+            }
         }
     }
 }
@@ -225,6 +228,43 @@ private struct AccountsSettingsView: View {
     }
 }
 
+private struct AboutSettingsView: View {
+    @Environment(\.openURL) private var openURL
+    var buildInfo: BuildInfo = .main
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    Image(nsImage: NSApplication.shared.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                    Text(verbatim: "Forge Inbox")
+                        .font(.title2.bold())
+                    VStack(spacing: 2) {
+                        Text(verbatim: buildInfo.versionDescription)
+                            .textSelection(.enabled)
+                        if let buildDate = buildInfo.buildDate {
+                            // The date only, in UTC, so it's the same everywhere for one build.
+                            Text(buildDate.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt)))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.callout)
+                    Button("Get Support") {
+                        openURL(AppConfiguration.supportURL)
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+        }
+        .settingsPane()
+    }
+}
+
 // MARK: - Pane sizing
 
 private extension View {
@@ -358,4 +398,8 @@ private struct AccountRow: View {
         .environment(accounts)
         .environment(inbox)
         .environment(PollEngine.preview(inbox: inbox))
+}
+
+#Preview("About") {
+    AboutSettingsView(buildInfo: BuildInfo(version: "0.2.0", commit: "e8f54c3a", buildDate: .now))
 }

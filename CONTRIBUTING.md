@@ -38,7 +38,7 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The version comes from the tag (`v0.2.0` becomes `0.2.0`) and the build number from the run number, so the project doesn't change for each release. Once the release is published, merge the cask pull request on [heaths/homebrew-tap](https://github.com/heaths/homebrew-tap/pulls).
+The version comes from the tag (`v0.2.0` becomes `0.2.0`) and the build number from the run number, so the project doesn't change for each release. The archive also stamps the commit and build date into [ForgeInbox-Info.plist](Config/ForgeInbox-Info.plist) (`FORGE_INBOX_COMMIT`, `FORGE_INBOX_BUILD_DATE`) for Settings > About; local builds show only the version and use the executable's date. Once the release is published, merge the cask pull request on [heaths/homebrew-tap](https://github.com/heaths/homebrew-tap/pulls).
 
 To retry a failed release, run the [release workflow](.github/workflows/release.yml) from the Actions tab with **Use workflow from** set to the tag. To update the cask for an existing release, run the [brew workflow](.github/workflows/brew.yml) by hand with the tag.
 
