@@ -10,7 +10,8 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 
 ## Release/CI
 - Human docs (flow, secrets, renewals): `CONTRIBUTING.md`; keep it in sync when workflows, env names, vars or secrets change.
-- `v*` tag → `release.yml`: test (calls `test.yml`) → signing (env `signing`) → release (env `github`) ∥ brew (calls `brew.yml`, env `homebrew`). Version from tag, build number from run number.
+- `v*` tag → `release.yml`: test (calls `test.yml`) → signing (env `signing`) → release (env `github`) ∥ brew (calls `brew.yml`, env `homebrew`). Commit + build date via `FORGE_INBOX_COMMIT`/`FORGE_INBOX_BUILD_DATE` → `Config/ForgeInbox-Info.plist` (merged with the generated plist) → `BuildInfo` (About pane).
+- Versions: release passes `MARKETING_VERSION` (tag minus `v`) and `CURRENT_PROJECT_VERSION` (run number) to `xcodebuild` as overrides; the project file isn't changed. The project's `MARKETING_VERSION` (app target) is only for local builds: bump it to the next planned release after tagging so dev builds don't claim a shipped version. Build number, Kits (no versions), test target `MARKETING_VERSION` and the cask (`brew.yml` sets it from the tag) need no bumps.
 - Release config: manual Developer ID signing on the app target only; never pass signing/profile settings to `xcodebuild` (they hit package targets).
 - Runner label `xcode-27` (also in `.github/actionlint.yaml`); Xcode path hard-coded in `test.yml`, `vars.XCODE_VERSION` in release. Pin actions to commit SHAs.
 
