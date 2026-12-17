@@ -1,5 +1,7 @@
 # Forge Inbox
 
+![Forge Inbox app icon](https://raw.githubusercontent.com/heaths/forgeinbox/main/Design/icon.png)
+
 Forge Inbox is a macOS menu bar app that brings your notifications from code forges like GitHub into one inbox. It checks each of your accounts in the background, marks the menu bar icon when something new arrives, and lets you open or mark items as read without leaving what you're doing.
 
 <img src="https://raw.githubusercontent.com/heaths/forgeinbox/main/Design/screenshot.png" alt="Forge Inbox showing GitHub issues and pull requests grouped by repository" width="526">
