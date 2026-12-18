@@ -61,6 +61,7 @@ struct ForgeInboxApp: App {
 
         Window("Add Account", id: WindowID.addAccount) {
             AddAccountView(accountStore: accountStore)
+                .bringToFront()
                 .environment(accountStore)
                 .environment(inbox)
                 .environment(pollEngine)
@@ -74,6 +75,7 @@ struct ForgeInboxApp: App {
         // Opened from the menu bar banner, whose panel closes when the user goes to the browser.
         WindowGroup("Sign In", id: WindowID.signIn, for: Account.ID.self) { $accountID in
             SignInWindow(accountID: accountID)
+                .bringToFront()
                 .environment(accountStore)
                 .environment(inbox)
                 .environment(pollEngine)
@@ -85,6 +87,7 @@ struct ForgeInboxApp: App {
 
         Settings {
             SettingsView()
+                .bringToFront()
                 .environment(launchAtLogin)
                 .environment(accountStore)
                 .environment(inbox)
