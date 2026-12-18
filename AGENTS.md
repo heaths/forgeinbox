@@ -1,11 +1,11 @@
 # AGENTS.md
 
 Forge Inbox: macOS menu bar app (SwiftUI MenuBarExtra, LSUIElement) polling forge notification APIs → local notifications. iOS/iPadOS later.
-Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (device flow, no secret, refresh tokens) in `AppConfiguration.gitHubClientID` (github.com, token expiration on) and `gitLabClientID` (gitlab.com); users may enter their own client ID for any host.
+Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (device flow, no secret, refresh tokens) in `AppConfiguration.gitHubClientID` (github.com, token expiration on) and `gitLabClientID` (gitlab.com); `giteaComClientID` (gitea.com: authorization code + PKCE, loopback redirect) and `codebergClientID` (codeberg.org); users may enter their own client ID for any host.
 
 ## Workflow
 - Build/test via Xcode MCP (BuildProject, RunAllTests). Kit tests: `swift test` in `Packages/<Kit>` (needs sandbox off); add new Kits to `test.yml`.
-- Project file is `ForgeInbox.xcodeproj/project.xcproj` (new text format). Don't hand-edit; use Xcode MCP build-setting tools. Package links and target add/remove: ask user to do in Xcode.
+- Project file is `ForgeInbox.xcodeproj/project.xcproj` (new text format). Use Xcode MCP build-setting tools for settings. Local package links may be hand-edited: add the path to `packages` and the product to the app target's `package-product-members`, then build. Target add/remove: ask user to do in Xcode.
 - Folders under `ForgeInbox/`, `ForgeInboxTests/` are synchronized: new files auto-join targets.
 
 ## Release/CI
@@ -23,13 +23,13 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - `ForgeInbox/Intents/` App Intents + `ForgeInboxShortcuts` (App Shortcuts for Spotlight/Siri/Shortcuts). Intents get services via `@Dependency`, registered with `AppDependencyManager` in `ForgeInboxApp.init` (not for previews); leave intent structs at default `MainActor` isolation (`nonisolated` breaks `@Dependency` storage).
 - `ForgeInbox/Presentation/` `sections(for:accounts:grouping:sort:filter:)` pure func + InboxGrouping/Sort/Filter.
 - `ForgeInbox/UI/` `MenuBarContentView`, `Inbox/` (rows, headers, toolbar), `Components/` (ServiceIcon, StateIconView, AvatarView, MenuBarLabel: swaps MenuBarIcon and MenuBarIconUnread templates), `AddAccount/`, `Settings/`.
-- `ForgeInbox/Services/<Area>/` Accounts (AccountStore), Credentials (Keychain), State (SyncedSettingsStore), Networking (api + images sessions), LaunchAtLogin, Scheduling (PollScheduler + NSBackgroundActivityScheduler), Conditions (PollConditionsProvider + Mac power/network/sleep signals); later Notifications. Platform imports only here, behind `#if os(...)`.
+- `ForgeInbox/Services/<Area>/` Accounts (AccountStore), Credentials (Keychain), State (SyncedSettingsStore), Networking (api + images sessions), Authentication (loopback OAuth redirect receiver, ExternalBrowser), LaunchAtLogin, Scheduling (PollScheduler + NSBackgroundActivityScheduler), Conditions (PollConditionsProvider + Mac power/network/sleep signals); later Notifications. Platform imports only here, behind `#if os(...)`.
 - `ForgeInbox/App/AppConfiguration.swift` built-in OAuth client IDs (empty = token sign-in unless the user enters one), window IDs.
-- `Design/Icons/` source SVGs from plan Branding (not bundled). `IconComposer/` = layer SVGs used by `ForgeInbox/AppIcon.icon` (Icon Composer bundle; the app icon, no appiconset). Asset catalog: MenuBarIcon + MenuBarIconUnread (18pt templates, same canvas), StateIcons/* (template, currentColor→#000), ServiceIcons/GitHubMark (official Invertocat, black light / white dark; never modify or tint).
-- `Packages/<Forge>Kit/` standalone API clients (GitHubKit, GitLabKit done; GiteaKit, TangledKit later). Kits share type names (`AccessToken`, `ResponseMetadata`); qualify them (`GitLabKit.AccessToken`) in files importing two Kits. Shape: Package.swift (macOS 14, iOS 17, tools 6.0), `Sources/<Kit>/`, `Tests/<Kit>Tests/` + `Fixtures/*.json`.
+- `Design/Icons/` source SVGs from plan Branding (not bundled). `IconComposer/` = layer SVGs used by `ForgeInbox/AppIcon.icon` (Icon Composer bundle; the app icon, no appiconset). Asset catalog: MenuBarIcon + MenuBarIconUnread (18pt templates, same canvas), StateIcons/* (template, currentColor→#000), ServiceIcons/GitHubMark (official Invertocat, black light / white dark; never modify or tint), GiteaLogo/ForgejoLogo/CodebergLogo (unmodified upstream SVGs, full color; Gitea/Forgejo CC BY-SA credited by `LogoCredits` in About and Add Account).
+- `Packages/<Forge>Kit/` standalone API clients (GitHubKit, GitLabKit, GiteaKit done; TangledKit later). GiteaKit serves Gitea, Forgejo and Codeberg. Kits share type names (`AccessToken`, `ResponseMetadata`); qualify them (`GitLabKit.AccessToken`) in files importing two or more Kits. Shape: Package.swift (macOS 14, iOS 17, tools 6.0), `Sources/<Kit>/`, `Tests/<Kit>Tests/` + `Fixtures/*.json`.
 
 ## Kit rules
-- Foundation only. No AppKit/UIKit/IOKit/Keychain/UserNotifications, no timers, storage or caches, no inbox concepts.
+- Foundation only (plus CryptoKit for PKCE). No AppKit/UIKit/IOKit/Keychain/UserNotifications, no timers, storage or caches, no inbox concepts.
 - Caller passes token + conditional state per call; responses return `Response<T>` (`Conditional<T>` content + `ResponseMetadata`: validators, poll interval, Retry-After, rate limit, next page).
 - Service models mirror API names/shapes; open string enums as `RawRepresentable` structs so unknown values decode.
 - Every client/flow takes a required `session: URLSession` init param (never `.shared`), so app and tests can inject one.
@@ -50,9 +50,10 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - Brand rules per plan (e.g. never GitHub logo as app icon; GitLab: no logo, "GitLab™" + notice). `ForgeKind.allowsLogo` false → `ServiceIcon` is an empty slot; rows omit it.
 - Logging (`Services/Diagnostics/Logging.swift`): `Logger.UI.*` / `Logger.Network.*` × `auth`/`polling`/`read` (subsystems `dev.heaths.ForgeInbox.UI`/`.Network`). Levels: polling `debug`, UI actions `info`, network calls `notice`/`error` (unchanged polls `info`). Identify accounts by `Account.id` (public); never log login, host, token, repo or title; item IDs `.private(mask: .hash)`; errors via `error.logDescription` (public) + `localizedDescription` (private). Wrap forge calls in `OSSignposter.auth`/`.read` `withInterval(_:account:outcome:)`, whose outcome ends the interval with a specific past-tense result ("Marked read"); no separate `emitEvent`. No logging in Kits.
 - GitLab: to-dos API, PAT or device-flow OAuth (2 h tokens, refreshed); mark read = mark to-do done (needs `api` scope).
+- Gitea/Forgejo/Codeberg: one `GiteaAdapter` for all three kinds; self-hosted kind detected via `/api/forgejo/v1/version`. No device flow: OAuth is authorization code + PKCE with a `LoopbackRedirectReceiver` on `127.0.0.1` (needs `ENABLE_INCOMING_NETWORK_CONNECTIONS`; register redirect `http://127.0.0.1/`), 1 h tokens, refreshed. Polls check `/notifications/new` plus `since` before fetching the full list. Forgejo OAuth has no scopes (full access); tokens need notification read/write + user read.
 
 ## Localization
-- String Catalogs: `ForgeInbox/Localizable.xcstrings`, `Packages/GitHubKit/Sources/GitHubKit/Resources/Localizable.xcstrings`. Xcode extracts strings on build; don't hand-edit keys.
+- String Catalogs: `ForgeInbox/Localizable.xcstrings`, each Kit's `Packages/<Kit>/Sources/<Kit>/Resources/Localizable.xcstrings`. Xcode extracts strings on build; don't hand-edit keys.
 - Default: literals in SwiftUI APIs (`Text("Refresh")`, `Button("Open")`, `.help(...)`) are keys already. Pass a `LocalizedStringKey` param (not `String`) through custom helpers taking literals.
 - Non-view strings shown to users (titles, labels, error messages): `String(localized: "...")`; in Kits add `bundle: .module`. Logs stay plain strings.
 - Non-localized: `Text(verbatim:)` for user data, names, brands (GitHub, GitLab™) and code-like text.

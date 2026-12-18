@@ -19,6 +19,9 @@ protocol SignInModel: AnyObject, Observable {
     var isWorking: Bool { get }
     /// The code to enter while waiting for the user to authorize in the browser.
     var pendingCode: PendingDeviceCode? { get }
+    /// The authorization page open in the browser while waiting for its redirect, for flows
+    /// without a code to enter.
+    var pendingBrowserURL: URL? { get }
     /// The saved account once sign-in finishes.
     var finishedAccount: Account? { get }
     func submit()
@@ -50,6 +53,10 @@ nonisolated struct AccountMismatchError: LocalizedError {
     }
 }
 
+extension SignInModel {
+    var pendingBrowserURL: URL? { nil }
+}
+
 extension AddGitHubAccountModel: SignInModel {
     var usesBrowser: Bool { method == .browser }
     var isEditing: Bool { phase == .editing }
@@ -74,6 +81,29 @@ extension AddGitLabAccountModel: SignInModel {
     var pendingCode: PendingDeviceCode? {
         guard case .waitingForAuthorization(let code) = phase else { return nil }
         return PendingDeviceCode(userCode: code.userCode, verificationURL: code.verificationURLComplete ?? code.verificationURL)
+    }
+
+    var finishedAccount: Account? {
+        guard case .finished(let account) = phase else { return nil }
+        return account
+    }
+}
+
+extension AddGiteaAccountModel: SignInModel {
+    var usesBrowser: Bool { method == .browser }
+    var isEditing: Bool { phase == .editing }
+    var isWorking: Bool { phase == .verifying }
+    // Gitea and Forgejo have no device codes; the user only approves in the browser.
+    var pendingCode: PendingDeviceCode? { nil }
+
+    var personalAccessToken: String {
+        get { accessToken }
+        set { accessToken = newValue }
+    }
+
+    var pendingBrowserURL: URL? {
+        guard case .waitingForBrowser(let url) = phase else { return nil }
+        return url
     }
 
     var finishedAccount: Account? {

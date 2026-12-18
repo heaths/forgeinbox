@@ -5,8 +5,8 @@ import SwiftUI
 
 /// The Add Account window.
 ///
-/// Offers GitHub and GitLab. Other services join as their adapters land, each with its own
-/// trademark rules for how its name appears (see the plan's Branding section).
+/// Offers GitHub, GitLab, Gitea, Forgejo and Codeberg, each with its own trademark rules for
+/// how its name appears (see the plan's Branding section).
 struct AddAccountView: View {
     @Environment(PollEngine.self) private var pollEngine
     @Environment(\.dismissWindow) private var dismissWindow
@@ -15,6 +15,7 @@ struct AddAccountView: View {
     @State private var service: ForgeKind = .github
     @State private var gitHubModel: AddGitHubAccountModel
     @State private var gitLabModel: AddGitLabAccountModel
+    @State private var giteaModel: AddGiteaAccountModel
 
     /// Takes the store directly, not from the environment, so the models exist before the
     /// window first measures its content. An empty first layout made the window too small.
@@ -22,6 +23,7 @@ struct AddAccountView: View {
         self.accountStore = accountStore
         _gitHubModel = State(initialValue: AddGitHubAccountModel(accounts: accountStore))
         _gitLabModel = State(initialValue: AddGitLabAccountModel(accounts: accountStore))
+        _giteaModel = State(initialValue: AddGiteaAccountModel(accounts: accountStore))
     }
 
     var body: some View {
@@ -29,6 +31,8 @@ struct AddAccountView: View {
             switch service {
             case .gitlab:
                 AddGitLabAccountForm(model: gitLabModel, service: $service) { close() }
+            case .gitea, .forgejo, .codeberg:
+                AddGiteaAccountForm(model: giteaModel, service: $service) { close() }
             default:
                 AddGitHubAccountForm(model: gitHubModel, service: $service) { close() }
             }
@@ -41,15 +45,26 @@ struct AddAccountView: View {
             service = .github
             gitHubModel = AddGitHubAccountModel(accounts: accountStore)
             gitLabModel = AddGitLabAccountModel(accounts: accountStore)
+            giteaModel = AddGiteaAccountModel(accounts: accountStore)
         }
         .onDisappear {
             gitHubModel.cancel()
             gitLabModel.cancel()
+            giteaModel.cancel()
+        }
+        .onChange(of: service) { _, service in
+            // One model serves the three services that share Gitea's API.
+            if [.gitea, .forgejo, .codeberg].contains(service), giteaModel.service != service {
+                giteaModel.service = service
+            }
         }
         .onChange(of: gitHubModel.phase) { _, phase in
             if case .finished = phase { finish() }
         }
         .onChange(of: gitLabModel.phase) { _, phase in
+            if case .finished = phase { finish() }
+        }
+        .onChange(of: giteaModel.phase) { _, phase in
             if case .finished = phase { finish() }
         }
     }
@@ -75,6 +90,9 @@ private struct ServicePicker: View {
         Picker("Service", selection: $service) {
             Text(verbatim: "GitHub").tag(ForgeKind.github)
             Text(verbatim: "GitLab™").tag(ForgeKind.gitlab)
+            Text(verbatim: "Gitea").tag(ForgeKind.gitea)
+            Text(verbatim: "Forgejo").tag(ForgeKind.forgejo)
+            Text(verbatim: "Codeberg").tag(ForgeKind.codeberg)
         }
     }
 }
@@ -221,6 +239,171 @@ struct DeviceCodeView: View {
     }
 }
 
+/// Shows that sign-in continues in the browser, and opens the page again if it was closed.
+struct BrowserAuthorizationView: View {
+    let url: URL
+    /// The forge's name, such as "Codeberg"; brand names aren't localized.
+    let serviceName: String
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Approve Forge Inbox on \(serviceName) in your browser.", comment: "The argument is a service name, e.g. \"Approve Forge Inbox on Codeberg in your browser.\"")
+            Button {
+                openURL(url)
+            } label: {
+                Text("Open \(serviceName) Again", comment: "Button; the argument is a service name, e.g. \"Open Codeberg Again\"")
+            }
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for authorization…")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Adds a Gitea, Forgejo or Codeberg account with browser sign-in or an access token.
+private struct AddGiteaAccountForm: View {
+    @Bindable var model: AddGiteaAccountModel
+    @Binding var service: ForgeKind
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ServicePicker(service: $service)
+                    if model.service == .gitea {
+                        Picker("Host", selection: $model.host) {
+                            Text(verbatim: "gitea.com").tag(AddGiteaAccountModel.Host.hosted)
+                            Text("Self-hosted", comment: "A Gitea instance the user or their organization runs.").tag(AddGiteaAccountModel.Host.selfHosted)
+                        }
+                    }
+                    if !model.isHosted {
+                        TextField("Server", text: $model.server, prompt: Text(verbatim: "git.example.com"))
+                    }
+                } footer: {
+                    if !model.isHosted {
+                        Text("Forge Inbox detects whether the server runs Gitea or Forgejo.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+
+                Section {
+                    Picker("Sign in with", selection: $model.method) {
+                        Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddGiteaAccountModel.Method.browser)
+                        Text("Token").tag(AddGiteaAccountModel.Method.accessToken)
+                    }
+                    .pickerStyle(.segmented)
+                    methodContent
+                }
+
+                if let errorMessage = model.errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                } footer: {
+                    if model.service == .codeberg {
+                        // Codeberg asks for this notice wherever its name or logo is used.
+                        Text(verbatim: "Codeberg and the Codeberg Logo are trademarks of Codeberg e.V.")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        LogoCredits(kinds: [model.service])
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .disabled(model.phase != .editing)
+
+            if case .waitingForBrowser(let url) = model.phase {
+                BrowserAuthorizationView(url: url, serviceName: model.service.displayName)
+                    .padding(.horizontal, 20)
+            }
+
+            buttons
+                .padding(20)
+        }
+    }
+
+    @ViewBuilder
+    private var methodContent: some View {
+        switch model.method {
+        case .browser:
+            Text("You'll approve Forge Inbox in your browser.")
+                .foregroundStyle(.secondary)
+            TextField("Client ID", text: $model.customClientID, prompt: model.hasBuiltInClientID ? Text("Optional") : Text("Required"))
+            Group {
+                if model.hasBuiltInClientID {
+                    Text("Leave empty to use Forge Inbox's OAuth application, or enter the client ID of your own.")
+                } else {
+                    Text("Enter the client ID of an OAuth application with the redirect URI http://127.0.0.1/ and Confidential Client unchecked. Create one in your account's Applications settings; no secret is needed.")
+                }
+                if model.service != .gitea {
+                    Text("Forgejo doesn't limit what OAuth sign-in can access yet. For narrower access, use a token instead.")
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            if !model.hasBuiltInClientID, let url = model.newTokenURL {
+                Link("Open Applications settings", destination: url)
+                    .font(.callout)
+            }
+        case .accessToken:
+            SecureField("Token", text: $model.accessToken, prompt: Text("Paste an access token"))
+            Text("Use a token with read and write access to notifications and read access to user.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if let url = model.newTokenURL {
+                Link("Create an access token", destination: url)
+                    .font(.callout)
+            }
+        }
+    }
+
+    /// A tooltip saying what's needed before the account can be added, or none when it can be.
+    private var disabledReason: Text {
+        if model.canSubmit { return Text(verbatim: "") }
+        if model.apiBaseURL == nil {
+            return Text("Enter your server.")
+        }
+        return model.method == .accessToken ? Text("Paste an access token first.") : Text("Enter an OAuth application's client ID first.")
+    }
+
+    private var buttons: some View {
+        HStack {
+            if model.phase == .verifying {
+                ProgressView().controlSize(.small)
+            }
+            Spacer()
+            Button("Cancel") {
+                if model.phase == .editing {
+                    onCancel()
+                } else {
+                    model.cancel()
+                }
+            }
+            .keyboardShortcut(.cancelAction)
+            Button(model.method == .browser ? "Sign In" : "Add Account") {
+                model.submit()
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!model.canSubmit)
+            .help(disabledReason)
+        }
+    }
+}
+
 /// Adds a GitLab.com or self-managed GitLab account with browser sign-in or a personal access token.
 private struct AddGitLabAccountForm: View {
     @Bindable var model: AddGitLabAccountModel
@@ -355,6 +538,13 @@ private struct AddGitLabAccountForm: View {
 #Preview("GitLab") {
     AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
                          service: .constant(.gitlab)) {}
+        .frame(width: 460, height: 520)
+}
+
+#Preview("Codeberg") {
+    let model = AddGiteaAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
+    model.service = .codeberg
+    return AddGiteaAccountForm(model: model, service: .constant(.codeberg)) {}
         .frame(width: 460, height: 520)
 }
 

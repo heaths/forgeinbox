@@ -27,7 +27,12 @@ cd Packages/GitLabKit
 swift test
 ```
 
-The [test workflow](.github/workflows/test.yml) runs both for every push and pull request to `main`.
+```bash
+cd Packages/GiteaKit
+swift test
+```
+
+The [test workflow](.github/workflows/test.yml) runs each of them for every push and pull request to `main`.
 
 ## Releasing
 

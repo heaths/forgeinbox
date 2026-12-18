@@ -1,6 +1,7 @@
 import Foundation
 import GitHubKit
 import GitLabKit
+import GiteaKit
 import Observation
 import os
 
@@ -214,7 +215,23 @@ final class InboxStore {
             return GitLabAdapter(account: account, session: session) {
                 GitLabKit.AccessToken(try await provider.token().accessToken)
             }
-        case .gitea, .forgejo, .codeberg, .tangled:
+        case .gitea, .forgejo, .codeberg:
+            let flow = account.oauthClientID.map {
+                AuthorizationCodeFlow(clientID: $0, webURL: GiteaClient.webURL(forAPIBaseURL: account.baseURL), session: session)
+            }
+            let provider = makeTokenProvider(for: account, refresh: flow.map { flow -> TokenProvider.Refresh in
+                { stored in
+                    do {
+                        return StoredToken(try await flow.refresh(GiteaKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
+                    } catch GiteaError.oauth(.invalidGrant) {
+                        throw TokenRefreshError.rejected
+                    }
+                }
+            })
+            return GiteaAdapter(account: account, session: session) {
+                GiteaKit.AccessToken(try await provider.token().accessToken)
+            }
+        case .tangled:
             return nil
         }
     }

@@ -34,6 +34,11 @@ nonisolated final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         do {
+            // URLProtocol moves a body into httpBodyStream; put it back for assertions.
+            var request = request
+            if request.httpBody == nil, let stream = request.httpBodyStream {
+                request.httpBody = Data(reading: stream)
+            }
             let (response, data) = try handler(request)
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
@@ -50,5 +55,19 @@ extension HTTPURLResponse {
     /// A response for `request` with the given status and headers.
     nonisolated static func stub(_ request: URLRequest, status: Int = 200, headers: [String: String] = [:]) -> HTTPURLResponse {
         HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+    }
+}
+
+private extension Data {
+    nonisolated init(reading stream: InputStream) {
+        self.init()
+        stream.open()
+        defer { stream.close() }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            append(buffer, count: count)
+        }
     }
 }

@@ -259,6 +259,8 @@ private struct AboutSettingsView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+            } footer: {
+                LogoCredits()
             }
         }
         .settingsPane()

@@ -17,6 +17,9 @@
     }, {
       "kind": "local",
       "path": "Packages/GitLabKit",
+    }, {
+      "kind": "local",
+      "path": "Packages/GiteaKit",
     },
   ],
   "files": [
@@ -50,6 +53,9 @@
         }, {
           "product-name": "GitLabKit",
           "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "GiteaKit",
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -66,6 +72,7 @@
         "DEVELOPMENT_TEAM[config=Release][sdk=macosx*]": "R959G63ZF6",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_HARDENED_RUNTIME": "YES",
+        "ENABLE_INCOMING_NETWORK_CONNECTIONS": "YES",
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",

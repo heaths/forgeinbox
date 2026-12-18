@@ -46,11 +46,13 @@ gh attestation verify ForgeInbox-<version>.dmg --repo heaths/forgeinbox
 | GitHub                        | Supported |
 | GitHub Enterprise Server      | Supported |
 | GitLab™                       | Supported |
-| Gitea                         | Planned   |
-| Forgejo, including [Codeberg] | Planned   |
+| Gitea                         | Supported |
+| Forgejo, including [Codeberg] | Supported |
 | [Tangled]                     | Planned   |
 
 GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
+
+Codeberg and the Codeberg Logo are trademarks of Codeberg e.V.
 
 ### GitHub
 
@@ -62,7 +64,7 @@ If an organization restricts OAuth app access, notifications from its private re
 
 #### GitHub OAuth apps
 
-To sign in with your own OAuth app instead of Forge Inbox's, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App** and check **Enable Device Flow**. Enter any homepage and callback URL; device sign-in doesn't use them, and Forge Inbox doesn't need a client secret. Forge Inbox asks for the `notifications` scope when you authorize it. Enter the app's client ID in **Client ID** when you add the account.
+To sign in with your own OAuth app instead of Forge Inbox's, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App** ([GitHub docs][github-create-oauth-app]) and check **Enable Device Flow**. Enter any homepage and callback URL; device sign-in doesn't use them, and Forge Inbox doesn't need a client secret. Forge Inbox asks for the `notifications` scope when you authorize it. Enter the app's client ID in **Client ID** when you add the account.
 
 #### GitHub personal access tokens
 
@@ -70,7 +72,7 @@ Open **Settings** > **Developer settings** > **Personal access tokens** > **Toke
 
 #### GitHub Enterprise Server
 
-Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server** and enter your server's host name. Then either sign in with your browser using the client ID of your own [OAuth app](#github-oauth-apps) on your server, or paste a [personal access token](#github-personal-access-tokens) created on your server.
+Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server** and enter your server's host name. Then either sign in with your browser using the client ID of your own [OAuth app](#github-oauth-apps) on your server ([GitHub Enterprise Server docs][ghes-create-oauth-app]), or paste a [personal access token](#github-personal-access-tokens) created on your server. An organization or enterprise owner can register the app once for everyone on the server.
 
 ### GitLab
 
@@ -80,7 +82,7 @@ Sign in with your browser, entering a one-time code on GitLab.com to authorize F
 
 #### GitLab OAuth applications
 
-To sign in with your own OAuth application instead of Forge Inbox's, select your avatar, then **Edit profile** > **Applications** > **Add new application**. Clear **Confidential** and select the `api` scope, which Forge Inbox needs to mark to-dos done. GitLab requires a redirect URI, but device sign-in doesn't use it; enter `http://127.0.0.1/callback`. Forge Inbox doesn't need the secret. Enter the application ID in **Application ID** when you add the account.
+To sign in with your own OAuth application instead of Forge Inbox's, select your avatar, then **Edit profile** > **Applications** > **Add new application** ([GitLab docs][gitlab-create-oauth-app]). Clear **Confidential** and select the `api` scope, which Forge Inbox needs to mark to-dos done. GitLab requires a redirect URI, but device sign-in doesn't use it; enter `http://127.0.0.1/callback`. Forge Inbox doesn't need the secret. Enter the application ID in **Application ID** when you add the account.
 
 #### GitLab personal access tokens
 
@@ -88,7 +90,23 @@ Select your avatar, then **Edit profile** > **Access** > **Personal access token
 
 #### GitLab Self-Managed
 
-Forge Inbox's OAuth application is registered on GitLab.com, and OAuth applications only work on the instance they're registered on. To add a GitLab Self-Managed account, choose **Self-managed** and enter your server's address, including any path it's served under. Then either sign in with your browser using the application ID of your own [OAuth application](#gitlab-oauth-applications) on your server, which needs GitLab 17.9 or later, or paste a [personal access token](#gitlab-personal-access-tokens) created on your server.
+Forge Inbox's OAuth application is registered on GitLab.com, and OAuth applications only work on the instance they're registered on. To add a GitLab Self-Managed account, choose **Self-managed** and enter your server's address, including any path it's served under. Then either sign in with your browser using the application ID of your own [OAuth application](#gitlab-oauth-applications) on your server, which needs GitLab 17.9 or later, or paste a [personal access token](#gitlab-personal-access-tokens) created on your server. Administrators can register one instance-wide application under **Admin** > **Applications** for everyone on the server.
+
+### Gitea, Forgejo and Codeberg
+
+Gitea, Forgejo and [Codeberg] (which runs Forgejo) share one notifications API. Forge Inbox shows your unread notifications for issues, pull requests, commits and repositories you watch or take part in. Marking an item read marks its notification read.
+
+Choose **Gitea** for gitea.com or a self-hosted Gitea server, **Forgejo** for a self-hosted Forgejo server, or **Codeberg**. For a self-hosted server, Forge Inbox detects whether it runs Gitea or Forgejo. Then sign in with your browser, or paste an [access token](#gitea-and-forgejo-access-tokens). Browser sign-in on gitea.com and Codeberg uses Forge Inbox's OAuth applications; other servers need your own [OAuth application](#gitea-and-forgejo-oauth-applications).
+
+#### Gitea and Forgejo OAuth applications
+
+Neither server supports device sign-in, so Forge Inbox opens the server's authorization page in your browser and receives the result on a local `127.0.0.1` port. To create an application, open **Settings** > **Applications** (`/user/settings/applications`, for example [on gitea.com][gitea-com-applications] or [on Codeberg][codeberg-applications]) and, under **Manage OAuth2 applications**, enter any name and the redirect URI `http://127.0.0.1/`, which matches any port. Clear **Confidential client**; Forge Inbox doesn't need the secret. Enter the client ID in **Client ID** when you add the account. An administrator can register one instance-wide application at `/admin/applications`. See the [Gitea][gitea-oauth2-provider] and [Forgejo][forgejo-oauth2-provider] docs.
+
+Gitea 1.23 and later limit the token to the scopes Forge Inbox asks for: `read:notification`, `write:notification` and `read:user`. Forgejo, including Codeberg, doesn't implement OAuth scopes yet, so a token from browser sign-in can act fully on your behalf. Use an access token if you want narrower access.
+
+#### Gitea and Forgejo access tokens
+
+Open **Settings** > **Applications** and, under **Generate new token**, give **notification** read and write access and **user** read access. **Create an access token** in Forge Inbox opens this page.
 
 ## License
 
@@ -99,5 +117,12 @@ Licensed under the [MIT](LICENSE.txt) license.
 [Codeberg]: https://codeberg.org
 [latest-release]: https://github.com/heaths/forgeinbox/releases/latest
 [gitlab-todos]: https://docs.gitlab.com/user/todos/
+[github-create-oauth-app]: https://docs.github.com/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app
+[ghes-create-oauth-app]: https://docs.github.com/enterprise-server@latest/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app
+[gitlab-create-oauth-app]: https://docs.gitlab.com/integration/oauth_provider/
+[gitea-oauth2-provider]: https://docs.gitea.com/development/oauth2-provider
+[forgejo-oauth2-provider]: https://forgejo.org/docs/latest/user/oauth2-provider/
+[gitea-com-applications]: https://gitea.com/user/settings/applications
+[codeberg-applications]: https://codeberg.org/user/settings/applications
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org
