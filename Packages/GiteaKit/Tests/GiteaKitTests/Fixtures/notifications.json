@@ -1,0 +1,72 @@
+[
+  {
+    "id": 301,
+    "repository": {
+      "id": 1,
+      "owner": { "id": 10, "login": "forgejo", "full_name": "Forgejo", "avatar_url": "https://codeberg.org/avatars/abc" },
+      "name": "forgejo",
+      "full_name": "forgejo/forgejo",
+      "html_url": "https://codeberg.org/forgejo/forgejo",
+      "private": false
+    },
+    "subject": {
+      "title": "Add a notifications endpoint",
+      "url": "https://codeberg.org/api/v1/repos/forgejo/forgejo/issues/42",
+      "latest_comment_url": "https://codeberg.org/api/v1/repos/forgejo/forgejo/issues/comments/9",
+      "html_url": "https://codeberg.org/forgejo/forgejo/pulls/42",
+      "latest_comment_html_url": "https://codeberg.org/forgejo/forgejo/pulls/42#issuecomment-9",
+      "type": "Pull",
+      "state": "merged"
+    },
+    "unread": true,
+    "pinned": false,
+    "updated_at": "2026-12-01T10:00:00+01:00",
+    "url": "https://codeberg.org/api/v1/notifications/threads/301"
+  },
+  {
+    "id": 300,
+    "repository": {
+      "id": 2,
+      "owner": { "id": 11, "login": "heaths", "full_name": "", "avatar_url": "/avatars/def" },
+      "name": "notes",
+      "full_name": "heaths/notes",
+      "html_url": "https://codeberg.org/heaths/notes",
+      "private": true
+    },
+    "subject": {
+      "title": "Typo in README",
+      "url": "https://codeberg.org/api/v1/repos/heaths/notes/issues/3",
+      "latest_comment_url": "",
+      "html_url": "https://codeberg.org/heaths/notes/issues/3",
+      "latest_comment_html_url": "",
+      "type": "Issue",
+      "state": "open"
+    },
+    "unread": true,
+    "pinned": true,
+    "updated_at": "2026-11-30T09:00:00Z",
+    "url": "https://codeberg.org/api/v1/notifications/threads/300"
+  },
+  {
+    "id": 299,
+    "repository": {
+      "id": 2,
+      "owner": { "id": 11, "login": "heaths", "full_name": "", "avatar_url": "/avatars/def" },
+      "name": "notes",
+      "full_name": "heaths/notes",
+      "html_url": "https://codeberg.org/heaths/notes",
+      "private": true
+    },
+    "subject": {
+      "title": "v1.0.0",
+      "url": "",
+      "html_url": "https://codeberg.org/heaths/notes/releases/tag/v1.0.0",
+      "type": "Repository",
+      "state": ""
+    },
+    "unread": true,
+    "pinned": false,
+    "updated_at": "2026-11-29T08:00:00Z",
+    "url": "https://codeberg.org/api/v1/notifications/threads/299"
+  }
+]

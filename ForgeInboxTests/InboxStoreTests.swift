@@ -384,3 +384,175 @@ nonisolated struct FakeGitLab: Sendable {
         """
     }
 }
+
+/// Refresh and mark read, driven through a real ``GiteaAdapter`` against a stubbed Forgejo.
+@MainActor
+struct GiteaInboxStoreTests {
+    let forgejo = FakeGitea()
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    let account: Account
+
+    init() throws {
+        account = try accounts.add(Account(kind: .codeberg, baseURL: URL(string: "https://codeberg.org/api/v1")!, login: "alice", userID: "1"), token: "x")
+    }
+
+    func makeStore() -> InboxStore {
+        InboxStore(accounts: accounts, defaults: UserDefaults(suiteName: "GiteaInboxStoreTests-\(UUID().uuidString)")!, session: forgejo.session)
+    }
+
+    @Test func refreshShowsUnreadThreads() async {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z"), (2, "2026-12-01T10:05:00Z")]
+        let store = makeStore()
+
+        await store.refresh()
+
+        #expect(Set(store.items.map(\.serviceID)) == ["1", "2"])
+        #expect(store.accountErrors.isEmpty)
+        #expect(store.hasNewItems)
+    }
+
+    @Test func unchangedInboxSkipsTheFullList() async {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z"), (2, "2026-12-01T10:05:00Z")]
+        let store = makeStore()
+        await store.refresh()
+
+        await store.refresh()
+
+        #expect(forgejo.fullListRequests == 1)
+        #expect(forgejo.sinceRequests == 1)
+        #expect(Set(store.items.map(\.serviceID)) == ["1", "2"])
+    }
+
+    @Test func threadReadElsewhereWhileAnotherArrivesIsNoticed() async {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z")]
+        let store = makeStore()
+        await store.refresh()
+
+        // The unread count stays at one, but it's a different thread.
+        forgejo.threads = [(2, "2026-12-01T10:05:00Z")]
+        await store.refresh()
+
+        #expect(store.items.map(\.serviceID) == ["2"])
+        #expect(forgejo.fullListRequests == 2)
+    }
+
+    @Test func markReadPatchesTheThread() async throws {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z"), (2, "2026-12-01T10:05:00Z")]
+        let store = makeStore()
+        await store.refresh()
+        let item = try #require(store.items.first { $0.serviceID == "1" })
+
+        await store.markRead(item)
+
+        #expect(forgejo.markedRead == [1])
+        #expect(store.items.map(\.serviceID) == ["2"])
+        #expect(store.lastError == nil)
+    }
+
+    @Test func markAllReadLeavesThreadsUpdatedSinceTheFetch() async throws {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z"), (2, "2026-12-01T10:05:00Z")]
+        let store = makeStore()
+        await store.refresh()
+        // Arrived on the server after the list was fetched (the fake's clock reads 10:10).
+        forgejo.threads += [(3, "2026-12-01T10:15:00Z")]
+
+        let section = try #require(sections(for: store.items, accounts: [account.id: account], grouping: .account).first)
+        await store.markAllRead(in: section, grouping: .account, filterIsActive: false)
+
+        #expect(forgejo.threads.map(\.id) == [3])
+        #expect(store.lastError == nil)
+    }
+}
+
+/// Serves Gitea's notifications endpoints from ``threads``: the unread count, the list (honoring
+/// `since`), and marking one or all read. Every other request gets a 404. Its clock always
+/// reads 2026-12-01 10:10 UTC.
+nonisolated struct FakeGitea: Sendable {
+    typealias Thread = (id: Int, updatedAt: String)
+
+    /// A session whose requests this fake answers.
+    let session: URLSession
+
+    private struct State {
+        var threads: [Thread] = []
+        var markedRead: [Int] = []
+        var fullListRequests = 0
+        var sinceRequests = 0
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// The unread threads, as IDs and ISO 8601 update times.
+    var threads: [Thread] {
+        get { state.withLock { $0.threads } }
+        nonmutating set { state.withLock { $0.threads = newValue } }
+    }
+
+    /// Threads marked read one at a time, in order.
+    var markedRead: [Int] { state.withLock { $0.markedRead } }
+
+    /// How many times the list was requested without `since`.
+    var fullListRequests: Int { state.withLock { $0.fullListRequests } }
+
+    /// How many times the list was requested with `since`.
+    var sinceRequests: Int { state.withLock { $0.sinceRequests } }
+
+    init() {
+        let state = state
+        session = StubURLProtocol.makeSession { request in
+            let path = request.url?.path ?? ""
+            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let value = { (name: String) in query.first { $0.name == name }?.value }
+            let headers = ["Content-Type": "application/json", "Date": "Tue, 01 Dec 2026 10:10:00 GMT"]
+            let date = { (text: String) in try? Date(text, strategy: .iso8601) }
+
+            switch (request.httpMethod, path) {
+            case ("GET", "/api/v1/notifications/new"):
+                let count = state.withLock { $0.threads.count }
+                return (.stub(request, headers: headers), Data(#"{"new": \#(count)}"#.utf8))
+            case ("GET", "/api/v1/notifications"):
+                let since = value("since").flatMap(date)
+                let threads = state.withLock { state in
+                    if since == nil { state.fullListRequests += 1 } else { state.sinceRequests += 1 }
+                    return state.threads
+                }
+                let listed = threads.filter { thread in since.map { date(thread.updatedAt)! >= $0 } ?? true }
+                let body = "[" + listed.map(Self.thread).joined(separator: ",") + "]"
+                return (.stub(request, headers: headers), Data(body.utf8))
+            case ("PUT", "/api/v1/notifications"):
+                let cutoff = value("last_read_at").flatMap(date) ?? .distantFuture
+                state.withLock { $0.threads.removeAll { date($0.updatedAt)! < cutoff } }
+                return (.stub(request, status: 205, headers: headers), Data("[]".utf8))
+            case ("PATCH", _) where path.hasPrefix("/api/v1/notifications/threads/"):
+                let id = Int(path.split(separator: "/").last ?? "") ?? 0
+                state.withLock { state in
+                    state.markedRead.append(id)
+                    state.threads.removeAll { $0.id == id }
+                }
+                return (.stub(request, status: 205, headers: headers), Data())
+            default:
+                return (.stub(request, status: 404, headers: headers), Data(#"{"message":"Not Found"}"#.utf8))
+            }
+        }
+    }
+
+    private static func thread(_ thread: Thread) -> String {
+        """
+        {
+          "id": \(thread.id),
+          "repository": {
+            "id": 1, "name": "notes", "full_name": "alice/notes", "private": false,
+            "html_url": "https://codeberg.org/alice/notes",
+            "owner": { "id": 1, "login": "alice", "avatar_url": "https://codeberg.org/avatars/a" }
+          },
+          "subject": {
+            "title": "Issue \(thread.id)", "type": "Issue", "state": "open",
+            "url": "https://codeberg.org/api/v1/repos/alice/notes/issues/\(thread.id)",
+            "html_url": "https://codeberg.org/alice/notes/issues/\(thread.id)"
+          },
+          "unread": true, "pinned": false, "updated_at": "\(thread.updatedAt)",
+          "url": "https://codeberg.org/api/v1/notifications/threads/\(thread.id)"
+        }
+        """
+    }
+}

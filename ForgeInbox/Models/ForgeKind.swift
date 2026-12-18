@@ -26,12 +26,13 @@ nonisolated enum ForgeKind: String, Codable, CaseIterable, Sendable {
 
     /// Whether the service's logo may appear in the UI.
     ///
-    /// GitLab's trademark guidelines forbid its logo in third-party UIs, and Forgejo's logo
-    /// license hasn't been found. Those services show their name only, with no substitute glyph.
+    /// GitLab's trademark guidelines forbid its logo in third-party UIs, so it shows its name
+    /// only, with no substitute glyph. Forgejo's logo is CC BY-SA 4.0 and may be shown
+    /// unmodified with attribution.
     var allowsLogo: Bool {
         switch self {
-        case .gitlab, .forgejo: false
-        case .github, .gitea, .codeberg, .tangled: true
+        case .gitlab: false
+        case .github, .gitea, .forgejo, .codeberg, .tangled: true
         }
     }
 }

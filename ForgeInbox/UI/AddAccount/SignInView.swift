@@ -10,6 +10,7 @@ struct SignInView: View {
     private enum Model {
         case github(AddGitHubAccountModel)
         case gitlab(AddGitLabAccountModel)
+        case gitea(AddGiteaAccountModel)
     }
 
     let account: Account
@@ -23,7 +24,8 @@ struct SignInView: View {
         let model: Model? = switch account.kind {
         case .github: .github(AddGitHubAccountModel(reauthenticating: account, accounts: accountStore))
         case .gitlab: .gitlab(AddGitLabAccountModel(reauthenticating: account, accounts: accountStore))
-        case .gitea, .forgejo, .codeberg, .tangled: nil
+        case .gitea, .forgejo, .codeberg: .gitea(AddGiteaAccountModel(reauthenticating: account, accounts: accountStore))
+        case .tangled: nil
         }
         _model = State(initialValue: model)
     }
@@ -32,6 +34,7 @@ struct SignInView: View {
         switch model {
         case .github(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
         case .gitlab(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
+        case .gitea(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
         case nil: EmptyView()
         }
     }
@@ -79,6 +82,9 @@ private struct SignInContent<Model: SignInModel>: View {
             if let code = model.pendingCode {
                 DeviceCodeView(userCode: code.userCode, verificationURL: code.verificationURL, serviceName: serviceName)
                     .padding(.horizontal, 20)
+            } else if let url = model.pendingBrowserURL {
+                BrowserAuthorizationView(url: url, serviceName: serviceName)
+                    .padding(.horizontal, 20)
             }
 
             buttons
@@ -101,13 +107,14 @@ private struct SignInContent<Model: SignInModel>: View {
 
     /// The forge's name for messages; brand names aren't localized.
     private var serviceName: String {
-        account.kind == .gitlab ? "GitLab" : "GitHub"
+        account.kind.displayName
     }
 
     @ViewBuilder
     private var browserContent: some View {
         switch account.kind {
         case .gitlab: Text("You'll enter a one-time code on GitLab to authorize Forge Inbox.")
+        case .gitea, .forgejo, .codeberg: Text("You'll approve Forge Inbox in your browser.")
         default: Text("You'll enter a one-time code on GitHub to authorize Forge Inbox.")
         }
     }
@@ -118,6 +125,7 @@ private struct SignInContent<Model: SignInModel>: View {
         if let url = model.newTokenURL {
             switch account.kind {
             case .gitlab: Link("Create a personal access token on GitLab", destination: url)
+            case .gitea, .forgejo, .codeberg: Link("Create an access token", destination: url)
             default: Link("Create a classic token on GitHub", destination: url)
             }
         }
@@ -125,6 +133,7 @@ private struct SignInContent<Model: SignInModel>: View {
         Group {
             switch account.kind {
             case .gitlab: Text("Use a token with the api scope.")
+            case .gitea, .forgejo, .codeberg: Text("Use a token with read and write access to notifications and read access to user.")
             default: Text("GitHub's notifications API only accepts classic tokens with the notifications scope. Fine-grained tokens won't work.")
             }
         }
