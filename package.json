@@ -1,0 +1,22 @@
+{
+  "name": "forgeinbox-tools",
+  "private": true,
+  "description": "Developer tooling for Forge Inbox: localization sync and Markdown linting.",
+  "type": "module",
+  "scripts": {
+    "l10n:push": "tolgee push",
+    "l10n:review-source": "node Scripts/review-source-strings.mjs",
+    "l10n:screenshot": "node --env-file-if-exists=.env Scripts/upload-screenshot.mjs",
+    "l10n:pull": "tolgee pull && node Scripts/merge-translations.mjs",
+    "l10n:status": "tolgee pull && node Scripts/merge-translations.mjs --check",
+    "l10n:check": "node Scripts/check-strings.mjs",
+    "lint:markdown": "markdownlint-cli2"
+  },
+  "devDependencies": {
+    "@tolgee/cli": "^2.21.1",
+    "markdownlint-cli2": "^0.25.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

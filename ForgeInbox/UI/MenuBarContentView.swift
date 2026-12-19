@@ -83,7 +83,7 @@ struct MenuBarContentView: View {
         ContentUnavailableView {
             Label("No Accounts", systemImage: "tray")
         } description: {
-            Text("Add a GitHub account to see your notifications here.")
+            Text("Add an account to see your notifications here.")
         } actions: {
             Button("Add Account…") {
                 dismiss()

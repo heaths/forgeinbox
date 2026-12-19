@@ -95,6 +95,6 @@ nonisolated struct KeychainError: LocalizedError {
     let status: OSStatus
 
     var errorDescription: String? {
-        (SecCopyErrorMessageString(status, nil) as String?) ?? String(localized: "Keychain error \(status).", comment: "The argument is a numeric OSStatus code.")
+        (SecCopyErrorMessageString(status, nil) as String?) ?? String(localized: "Keychain error \(Int(status)).", comment: "The argument is a numeric OSStatus code.")
     }
 }

@@ -1,0 +1,34 @@
+{
+  "$schema": "./node_modules/@tolgee/cli/schema.json",
+  "projectId": 37407,
+  "format": "APPLE_XCSTRINGS",
+  "push": {
+    "files": [
+      {
+        "path": "ForgeInbox/Localizable.xcstrings",
+        "namespace": "ForgeInbox"
+      },
+      {
+        "path": "Packages/GitHubKit/Sources/GitHubKit/Resources/Localizable.xcstrings",
+        "namespace": "GitHubKit"
+      },
+      {
+        "path": "Packages/GitLabKit/Sources/GitLabKit/Resources/Localizable.xcstrings",
+        "namespace": "GitLabKit"
+      },
+      {
+        "path": "Packages/GiteaKit/Sources/GiteaKit/Resources/Localizable.xcstrings",
+        "namespace": "GiteaKit"
+      }
+    ],
+    "forceMode": "KEEP",
+    "overrideMode": "RECOMMENDED",
+    "errorOnUnresolvedConflict": "no",
+    "overrideKeyDescriptions": true
+  },
+  "pull": {
+    "path": ".build/tolgee",
+    "fileStructureTemplate": "{namespace}/Localizable.{extension}",
+    "emptyDir": true
+  }
+}

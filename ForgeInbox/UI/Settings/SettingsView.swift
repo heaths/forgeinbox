@@ -147,7 +147,7 @@ private struct AccountsSettingsView: View {
         Form {
             Section {
                 if accountStore.accounts.isEmpty {
-                    Text("No accounts")
+                    Text("No Accounts")
                         .foregroundStyle(.secondary)
                 } else {
                     // Only the list scrolls, so the buttons below always show.
@@ -362,6 +362,13 @@ private struct AccountRow: View {
     GeneralSettingsView()
         .environment(LaunchAtLogin())
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
+#Preview("Accounts (empty)") {
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    AccountsSettingsView()
+        .environment(accounts)
+        .environment(InboxStore(accounts: accounts))
 }
 
 #Preview("Accounts") {

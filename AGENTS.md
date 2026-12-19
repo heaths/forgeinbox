@@ -10,6 +10,7 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 
 ## Release/CI
 - Human docs (flow, secrets, renewals): `CONTRIBUTING.md`; keep it in sync when workflows, env names, vars or secrets change.
+- `l10n.yml` (env `tolgee`, `TOLGEE_API_KEY`): Tolgee push/pull/status; Node tooling in root `package.json` (`npm run l10n:*`, `lint:markdown`).
 - `v*` tag → `release.yml`: test (calls `test.yml`) → signing (env `signing`) → release (env `github`) ∥ brew (calls `brew.yml`, env `homebrew`). Commit + build date via `FORGE_INBOX_COMMIT`/`FORGE_INBOX_BUILD_DATE` → `Config/ForgeInbox-Info.plist` (merged with the generated plist) → `BuildInfo` (About pane).
 - Versions: release passes `MARKETING_VERSION` (tag minus `v`) and `CURRENT_PROJECT_VERSION` (run number) to `xcodebuild` as overrides; the project file isn't changed. The project's `MARKETING_VERSION` (app target) is only for local builds: bump it to the next planned release after tagging so dev builds don't claim a shipped version. Build number, Kits (no versions), test target `MARKETING_VERSION` and the cask (`brew.yml` sets it from the tag) need no bumps.
 - Release config: manual Developer ID signing on the app target only; never pass signing/profile settings to `xcodebuild` (they hit package targets).
@@ -59,6 +60,9 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - Non-localized: `Text(verbatim:)` for user data, names, brands (GitHub, GitLab™) and code-like text.
 - Add `comment:` only for ambiguous words ("None", "Type") or interpolations, with an example (`"Every \(d)"`, e.g. "Every 15 minutes"). The same key with different meanings can't be told apart; reword one.
 - Plurals: prefer formatters (`Duration`/`Date`/`.formatted`). For counts write `Text("\(count) items")` and add Vary by Plural in the catalog. Never branch on `count == 1` in code.
+- Interpolate only `String`/`Int` (`%@`/`%lld`); Tolgee can't convert other specifiers (`Int32` → `%d` comes back as `%%d`).
+- Review: AI translations stay `needs_review`; humans review on Tolgee (project 37407, namespaces = catalog names, `.tolgeerc.json`). `l10n.yml` pushes on main (KEEP, then `Scripts/review-source-strings.mjs` marks English Reviewed since Tolgee imports all as Translated), pulls weekly into a `l10n/tolgee-sync` PR via `Scripts/merge-translations.mjs` (copies values + states only; Tolgee REVIEWED → `translated`). `Scripts/check-strings.mjs` runs in `test.yml`. New catalog: add it to `.tolgeerc.json` `push.files`.
+- Screenshots (local only, not CI): after a UI change adds or changes strings, render the affected `#Preview`s in English with Xcode MCP `RenderPreview`, then for each run `npm run l10n:screenshot -- <png> --location "<View>: <Preview>" --namespace <catalog> --key <key>…` with every key it shows (same location replaces the old screenshot). Run Tolgee commands unsandboxed so the CLI login (`~/Library/Application Support/tolgee`) refreshes in place; never copy it. `RenderPreview` filenames contain U+202F before AM/PM: copy by glob (e.g. to `.build/screenshots/`) right after rendering. `npx tolgee login` can't get `screenshots.*` scopes, so `l10n:screenshot` alone reads `TOLGEE_API_KEY` from a gitignored `.env` (may be a live FIFO: never read or print it); if it's missing, ask the user.
 
 ## Code style
 - Doc comments (`///`) on all public/internal API types and members: concise, one summary sentence; `- Parameters:`/`- Returns:`/`- Throws:` only when non-obvious. DocC symbol links ``Type/member``.
