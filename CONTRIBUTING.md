@@ -34,6 +34,62 @@ swift test
 
 The [test workflow](.github/workflows/test.yml) runs each of them for every push and pull request to `main`.
 
+## Translations
+
+Strings live in String Catalogs (`Localizable.xcstrings`) in the app and in each package. New translations are drafted by AI and marked **Needs Review**. People review them on [Tolgee](https://app.tolgee.io/projects/37407), which is open to community translation: anyone with a free Tolgee account can suggest a translation or comment, and project members accept suggestions and mark translations **Reviewed**.
+
+The repository stays the source of truth. Xcode owns the keys, and translations come back only through pull requests.
+
+| Tolgee | String Catalog |
+| --- | --- |
+| Translated (yellow) | Needs Review |
+| Reviewed (green) | Translated |
+
+The [l10n workflow](.github/workflows/l10n.yml) syncs the two:
+
+- **push**: when catalogs change on `main`, uploads new strings and AI translations. It never overwrites a translation already in Tolgee, so reviewers' work is safe. It then marks English strings Reviewed, since they come from reviewed code; Tolgee imports everything as Translated.
+- **pull**: every Monday, or by hand from the Actions tab, downloads translations and opens or updates a pull request from `l10n/tolgee-sync`. Merge it before tagging a release.
+- **status**: when a `v*` tag is pushed, warns if Tolgee has translations that aren't merged yet.
+
+`node Scripts/check-strings.mjs` runs in the test workflow. It fails on a translation whose format arguments don't match the source (`%@`, `%lld`) or is empty, and warns about missing translations and specifiers Tolgee can't convert. Interpolate an `Int` (`%lld`) or a `String` (`%@`) rather than types like `Int32` (`%d`), which Tolgee returns as literal text.
+
+To work with Tolgee locally, install [Node.js](https://nodejs.org) 22 or later, then:
+
+```bash
+npm install
+npx tolgee login
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run l10n:check` | Checks catalogs for broken or missing translations. |
+| `npm run l10n:push` | Uploads catalogs to Tolgee. |
+| `npm run l10n:review-source` | Marks English strings Reviewed in Tolgee. Uses `TOLGEE_API_KEY` if set, otherwise your `npx tolgee login`. |
+| `npm run l10n:screenshot -- <png> --location <label> --namespace <catalog> --key <key>…` | Uploads a screenshot (e.g. a rendered SwiftUI preview) for the keys it shows, replacing an earlier one with the same location. Needs a [project API key](#screenshot-api-key). |
+| `npm run l10n:pull` | Downloads translations and merges them into the catalogs. |
+| `npm run l10n:status` | Like `l10n:pull`, but changes nothing; fails if Tolgee has translations the catalogs don't. |
+| `npm run lint:markdown` | Lints Markdown. |
+
+`l10n:pull` doesn't let Tolgee overwrite the catalogs: its export drops Xcode metadata and isn't formatted like Xcode. [merge-translations.mjs](Scripts/merge-translations.mjs) copies only translations and their states, keeps Xcode's formatting, and skips any translation whose placeholders no longer match the source.
+
+### Screenshot API key
+
+`npx tolgee login` can't upload screenshots, so `l10n:screenshot` reads `TOLGEE_API_KEY` from the environment or from `.env` in the repository root, which Git ignores. Create a project API key in Tolgee with only these scopes, and an expiration date:
+
+- `keys.view`
+- `translations.view`
+- `screenshots.view`, `screenshots.upload`, `screenshots.delete`
+
+The other commands don't read `.env` and keep using your login.
+
+If you use Claude and 1Password, we suggest keeping the key in a 1Password Environment instead of a plain text file. With the [1Password plugin for Claude](https://www.1password.dev/environments/claude-plugin):
+
+1. Ask Claude to create an Environment, such as "Forge Inbox (local)", and mount it as `.env` in the repository root. Each worktree needs its own mount.
+2. Add `TOLGEE_API_KEY` to the Environment yourself in the 1Password app. Don't paste the key into the chat.
+3. Ask Claude to render the previews you changed and upload them.
+
+1Password supplies the key when the script reads `.env`, so it's never saved to disk in plain text. Claude's 1Password tools list only the names of secrets, but commands Claude runs can read `.env`, so keep the key's scopes narrow.
+
 ## Releasing
 
 Pushing a `v*` tag builds, signs, notarizes, and publishes a release, then opens a pull request to update the Homebrew cask:
@@ -88,6 +144,7 @@ All of these are on the repository under **Settings > Environments**. There are 
 | `signing` | release.yml `signing` | Holds everything Apple. Restricted to `v*` tags. |
 | `github` | release.yml `release` | Gates publishing the release. Restricted to `v*` tags. Holds nothing; publishes with `GITHUB_TOKEN`. |
 | `homebrew` | brew.yml `bump-cask` | Holds the tap token. No tag rule, so brew.yml can run by hand for any tag. |
+| `tolgee` | l10n.yml `push`, `pull`, `status` | Holds the Tolgee API key. Restricted to `main` and `v*` tags. |
 
 | Name | Kind | Environment | Used by | What it is |
 | --- | --- | --- | --- | --- |
@@ -100,6 +157,7 @@ All of these are on the repository under **Settings > Environments**. There are 
 | `PROVISIONING_PROFILE_BASE64` | Secret | `signing` | Install signing files | `ForgeInbox Developer ID` provisioning profile for `dev.heaths.ForgeInbox`, base64-encoded. Needed for the keychain-access-groups entitlement. |
 | `ASC_API_KEY_P8` | Secret | `signing` | Notarize | Contents of `AuthKey_<KEYID>.p8`, the App Store Connect API key (Developer role) that notarytool uses. |
 | `HOMEBREW_GITHUB_API_TOKEN` | Secret | `homebrew` | Checkout tap, open PR | Token that can push branches and open pull requests on heaths/homebrew-tap. |
+| `TOLGEE_API_KEY` | Secret | `tolgee` | Push, pull, compare | Tolgee project API key for project 37407 with Keys (View, Create, Edit) and Translations (View, Edit, Change state) scopes. |
 
 The signing identity (`Developer ID Application`) and profile name (`ForgeInbox Developer ID`) are fixed in the app target's Release settings and ExportOptions.plist, so they aren't variables. The tap and cask name are constants in brew.yml.
 

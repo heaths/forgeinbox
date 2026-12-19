@@ -10,3 +10,9 @@ DerivedData/
 .claude/worktrees/
 .claude/.cc-writes
 CLAUDE.local.md
+
+# Node tooling (Tolgee CLI, markdownlint)
+node_modules/
+
+# Local secrets, e.g. TOLGEE_API_KEY
+.env

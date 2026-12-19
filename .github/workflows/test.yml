@@ -28,6 +28,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Needs only Node, no packages: fails on broken placeholders or empty translations
+      # and adds translation coverage to the job summary.
+      - name: Check strings
+        run: node Scripts/check-strings.mjs
+
       - name: Select Xcode 27.2
         run: sudo xcode-select --switch /Applications/Xcode_27.2.app
 

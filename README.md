@@ -1,6 +1,6 @@
 # Forge Inbox
 
-![Forge Inbox app icon](https://raw.githubusercontent.com/heaths/forgeinbox/main/Design/icon.png)
+[![Translate with Tolgee](https://docs.tolgee.io/img/badges/translate-with-tolgee.svg)](https://app.tolgee.io/projects/37407/community)
 
 Forge Inbox is a macOS menu bar app that brings your notifications from code forges like GitHub into one inbox. It checks each of your accounts in the background, marks the menu bar icon when something new arrives, and lets you open or mark items as read without leaving what you're doing.
 
@@ -13,6 +13,8 @@ Forge Inbox is a macOS menu bar app that brings your notifications from code for
 - **Private by design.** Tokens are kept in your keychain and only sent to the service they belong to.
 
 ## Installation
+
+![Forge Inbox app icon](https://raw.githubusercontent.com/heaths/forgeinbox/main/Design/icon.png)
 
 Forge Inbox requires macOS Sequoia 15.6 or later.
 
