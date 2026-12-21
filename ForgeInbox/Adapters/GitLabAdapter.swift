@@ -21,6 +21,10 @@ actor GitLabAdapter: ForgeAdapter {
     /// Kept as one value so they're always replaced or dropped together.
     private var snapshot: Snapshot?
 
+    /// Closed issues' details, keyed by issue rather than to-do since several to-dos can share
+    /// one. See ``CachedDetails``.
+    private var detailsCache: [IssueKey: CachedDetails] = [:]
+
     /// Creates an adapter.
     ///
     /// - Parameters:
@@ -72,8 +76,11 @@ actor GitLabAdapter: ForgeAdapter {
             next = page.metadata.nextPageURL
         }
 
+        await refreshDetails(for: todos, token: token)
         let webURL = client.webURL
-        let items = todos.map { Self.makeItem(from: $0, accountID: account.id, webURL: webURL) }
+        let items = todos.map { todo in
+            Self.makeItem(from: todo, details: IssueKey(todo).flatMap { detailsCache[$0]?.details }, accountID: account.id, webURL: webURL)
+        }
         let changed = items != snapshot?.items
         snapshot = Snapshot(items: items, conditions: response.metadata.conditions)
         return FetchResult(items: items, changed: changed, nextPollAfter: pollAfter)
@@ -138,12 +145,63 @@ actor GitLabAdapter: ForgeAdapter {
         // Not advertised in capabilities; InboxStore marks the items one at a time instead.
     }
 
+    // MARK: - Details
+
+    /// Fetches details for closed issues whose details are missing or stale.
+    ///
+    /// GitLab records no close reason, so this asks which merge requests close each issue.
+    /// Failures are ignored: the issue just shows as closed.
+    private func refreshDetails(for todos: [Todo], token: AccessToken) async {
+        var stale: [IssueKey: Date] = [:]
+        for todo in todos where todo.target?.state == .closed {
+            guard let key = IssueKey(todo) else { continue }
+            let updatedAt = todo.target?.updatedAt ?? todo.updatedAt ?? todo.createdAt
+            if detailsCache[key]?.updatedAt != updatedAt {
+                stale[key] = updatedAt
+            }
+        }
+
+        if !stale.isEmpty {
+            // Fetch concurrently. Child tasks can't touch actor state, so each returns its
+            // result and the loop below (back on the actor) stores it.
+            let client = client
+            let signpost = OSSignposter.read.beginInterval("Fetch details", id: OSSignposter.read.makeSignpostID(),
+                                                           "account: \(self.account.id, privacy: .public), \(stale.count) issues")
+            var failures = 0
+            await withTaskGroup(of: (IssueKey, Details?).self) { group in
+                for key in stale.keys {
+                    group.addTask {
+                        let mergeRequests = try? await client.mergeRequestsClosingIssue(projectID: key.projectID, issueIID: key.iid, token: token)
+                        return (key, mergeRequests.map { Details(closedByMergeRequest: $0.contains { $0.state == .merged }) })
+                    }
+                }
+                for await (key, details) in group {
+                    if let details, let updatedAt = stale[key] {
+                        detailsCache[key] = CachedDetails(updatedAt: updatedAt, details: details)
+                    } else {
+                        failures += 1
+                    }
+                }
+            }
+            OSSignposter.read.endInterval("Fetch details", signpost, "Fetched \(stale.count - failures) of \(stale.count) details")
+            if failures > 0 {
+                Logger.Network.read.error("Couldn't fetch \(failures) of \(stale.count) issue details for account \(self.account.id, privacy: .public)")
+            }
+        }
+
+        // Drop entries for issues that are gone or reopened so the cache doesn't grow forever.
+        let keys = Set(todos.filter { $0.target?.state == .closed }.compactMap(IssueKey.init))
+        detailsCache = detailsCache.filter { keys.contains($0.key) }
+    }
+
     // MARK: - Mapping
 
     /// Maps a GitLab to-do to an inbox item.
     ///
-    /// - Parameter webURL: The instance's web root, used when the to-do has no URL of its own.
-    static func makeItem(from todo: Todo, accountID: UUID, webURL: URL) -> InboxItem {
+    /// - Parameters:
+    ///   - details: The issue's details, if it's a closed issue whose details were fetched.
+    ///   - webURL: The instance's web root, used when the to-do has no URL of its own.
+    static func makeItem(from todo: Todo, details: Details? = nil, accountID: UUID, webURL: URL) -> InboxItem {
         let itemURL = todo.targetURL ?? todo.target?.webURL ?? webURL
         return InboxItem(
             accountID: accountID,
@@ -153,7 +211,7 @@ actor GitLabAdapter: ForgeAdapter {
             number: number(for: todo),
             title: todo.target?.title ?? todo.body ?? todo.targetType.rawValue,
             kind: kind(for: todo.targetType),
-            state: state(for: todo.target?.state),
+            state: state(for: todo.target?.state, details: details),
             reason: reason(for: todo.actionName),
             avatarURLs: [todo.author?.avatarURL].compactMap { $0 }.map(sizedAvatarURL),
             updatedAt: todo.updatedAt ?? todo.createdAt,
@@ -190,11 +248,12 @@ actor GitLabAdapter: ForgeAdapter {
         }
     }
 
-    static func state(for state: TargetState?) -> ItemState {
+    /// Maps a target's state, showing an issue closed by a merged merge request as completed.
+    static func state(for state: TargetState?, details: Details? = nil) -> ItemState {
         switch state {
         case .opened?: .open
         case .merged?: .merged
-        // GitLab records no close reason, so closed issues aren't shown as completed.
+        case .closed? where details?.closedByMergeRequest == true: .completed
         case .closed?, .locked?: .closed
         default: .unknown
         }
@@ -246,6 +305,33 @@ extension ResponseMetadata {
 }
 
 // MARK: - Supporting types
+
+extension GitLabAdapter {
+    /// Identifies an issue by its project and number, since several to-dos can share one.
+    struct IssueKey: Hashable, Sendable {
+        let projectID: Int
+        let iid: Int
+
+        /// The to-do's issue, or `nil` for other targets or when GitLab left out the IDs.
+        init?(_ todo: Todo) {
+            guard todo.targetType == .issue, let projectID = todo.project?.id, let iid = todo.target?.iid else { return nil }
+            self.projectID = projectID
+            self.iid = iid
+        }
+    }
+
+    /// What the adapter learned about a closed issue beyond its to-do.
+    struct Details: Sendable {
+        /// Whether a merged merge request closed the issue.
+        let closedByMergeRequest: Bool
+    }
+
+    /// Details as of the issue's `updated_at`, so they're fetched again only when it changes.
+    struct CachedDetails {
+        let updatedAt: Date
+        let details: Details
+    }
+}
 
 private extension GitLabAdapter {
     struct Snapshot {
