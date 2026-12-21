@@ -5,7 +5,7 @@
 - **macOS 27** or later. The app runs on macOS Sequoia 15.6 or later, but the tests target macOS 27.
 - **Xcode 27.2** or later. The project uses Xcode 27's text project format, which older versions can't open.
 
-Open `ForgeInbox.xcodeproj` and run the **ForgeInbox** scheme. Debug builds sign automatically with your own team, so no certificates are needed for everyday development.
+Open `ForgeInbox.xcodeproj` and run the **ForgeInbox** scheme. Debug builds sign automatically with your own team, so no certificates are needed for everyday development. The app uses the iCloud key-value store to sync accounts between Macs, so your team's App ID needs the iCloud capability: if signing fails with "doesn't include the iCloud capability", open **Signing & Capabilities** for the ForgeInbox target and let Xcode update the App ID and profile, or turn on iCloud for the App ID on the developer portal and download the profile again.
 
 ## Testing
 
@@ -154,7 +154,7 @@ All of these are on the repository under **Settings > Environments**. There are 
 | `ASC_ISSUER_ID` | Variable | `signing` | Notarize | Issuer ID shown above the App Store Connect API keys list. |
 | `DEVELOPER_ID_P12_BASE64` | Secret | `signing` | Install signing files | `DeveloperID.p12` (Developer ID Application certificate and private key), base64-encoded. |
 | `DEVELOPER_ID_P12_PASSWORD` | Secret | `signing` | Install signing files | Password set when the `.p12` was exported. |
-| `PROVISIONING_PROFILE_BASE64` | Secret | `signing` | Install signing files | `ForgeInbox Developer ID` provisioning profile for `dev.heaths.ForgeInbox`, base64-encoded. Needed for the keychain-access-groups entitlement. |
+| `PROVISIONING_PROFILE_BASE64` | Secret | `signing` | Install signing files | `ForgeInbox Developer ID` provisioning profile for `dev.heaths.ForgeInbox`, base64-encoded. Needed for the `keychain-access-groups` and iCloud key-value storage (`com.apple.developer.ubiquity-kvstore-identifier`) entitlements. |
 | `ASC_API_KEY_P8` | Secret | `signing` | Notarize | Contents of `AuthKey_<KEYID>.p8`, the App Store Connect API key (Developer role) that notarytool uses. |
 | `HOMEBREW_GITHUB_API_TOKEN` | Secret | `homebrew` | Checkout tap, open PR | Token that can push branches and open pull requests on heaths/homebrew-tap. |
 | `TOLGEE_API_KEY` | Secret | `tolgee` | Push, pull, compare | Tolgee project API key for project 37407 with Keys (View, Create, Edit) and Translations (View, Edit, Change state) scopes. |
@@ -216,16 +216,19 @@ Only the Account Holder can create Developer ID certificates. Creating the reque
 
 #### Regenerate the provisioning profile
 
-1. On [Profiles](https://developer.apple.com/account/resources/profiles/list), edit **ForgeInbox Developer ID** (or create a **Developer ID** distribution profile for `dev.heaths.ForgeInbox` with exactly that name), select the current certificate, and download it as `ForgeInbox_DeveloperID.provisionprofile`.
+1. On [Identifiers](https://developer.apple.com/account/resources/identifiers/list), check that `dev.heaths.ForgeInbox` has every capability the entitlements in [ForgeInbox.entitlements](ForgeInbox/ForgeInbox.entitlements) need: **iCloud** for key-value storage (no containers or CloudKit needed). Changing a capability invalidates existing profiles, including the development ones Xcode manages.
 
-2. Check its expiry and update the secret:
+2. On [Profiles](https://developer.apple.com/account/resources/profiles/list), edit **ForgeInbox Developer ID** (or create a **Developer ID** distribution profile for `dev.heaths.ForgeInbox` with exactly that name), select the current certificate, and download it as `ForgeInbox_DeveloperID.provisionprofile`.
+
+3. Check its expiry and that it has the iCloud key-value store entitlement, then update the secret:
 
    ```bash
    security cms -D -i ForgeInbox_DeveloperID.provisionprofile | plutil -extract ExpirationDate raw -
+   security cms -D -i ForgeInbox_DeveloperID.provisionprofile | plutil -extract 'Entitlements.com\.apple\.developer\.ubiquity-kvstore-identifier' raw -
    base64 -i ForgeInbox_DeveloperID.provisionprofile | gh secret set PROVISIONING_PROFILE_BASE64 --env signing --repo heaths/forgeinbox
    ```
 
-3. Open the profile to install it for local Release builds.
+4. Open the profile to install it for local Release builds. For Debug builds, build once in Xcode so it downloads a new development profile.
 
 #### Replace the App Store Connect API key
 
@@ -266,5 +269,6 @@ If a release already ran with an expired token, run brew.yml by hand with the ta
 
 - **Notarization rejected:** the step prints the notary log. Usually a missing Hardened Runtime or an unsigned nested binary.
 - **`codesign` can't find the certificate chain:** the runner may lack Apple's Developer ID intermediate. Import `DeveloperIDG2CA.cer` from [Apple PKI](https://www.apple.com/certificateauthority/) into the temporary keychain.
-- **Exported app won't launch:** the entitlements and profile disagree, e.g. `keychain-access-groups` or a new capability missing from the profile. Regenerate the profile.
+- **Exported app won't launch, or signing says the profile doesn't include an entitlement:** the entitlements and profile disagree, e.g. `keychain-access-groups`, `com.apple.developer.ubiquity-kvstore-identifier` (iCloud), or a new capability missing from the profile. Enable the capability on the App ID and regenerate the profile.
+- **Accounts don't sync between Macs, though tokens do:** the released app wasn't signed with the iCloud key-value store entitlement, so it keeps accounts in `UserDefaults` only. Check with `codesign -d --entitlements - "/Applications/Forge Inbox.app"`, then regenerate the profile as above and release again. Both Macs must be signed in to the same iCloud account.
 - **A bad release went out:** while immutable releases are off, delete the release and tag and push the tag again. Once they're on, tag the next version instead.

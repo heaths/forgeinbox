@@ -11,9 +11,9 @@ struct ForgeInboxApp: App {
     @State private var pollEngine: PollEngine
 
     init() {
-        // Previews run inside the app process, so they get in-memory services that never
-        // touch iCloud or the Keychain, and an engine that never polls.
-        if Self.isRunningForPreviews {
+        // Previews and tests run inside the app process, so they get in-memory services that
+        // never touch iCloud or the Keychain, and an engine that never polls.
+        if Self.isRunningForPreviews || Self.isHostingTests {
             let accountStore = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
             _accountStore = State(initialValue: accountStore)
             let inbox = InboxStore(accounts: accountStore)
@@ -40,6 +40,9 @@ struct ForgeInboxApp: App {
 
     /// Whether Xcode is hosting this process to render previews.
     private static let isRunningForPreviews = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+
+    /// Whether this process is the host app for unit tests.
+    private static let isHostingTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var body: some Scene {
         // Previews run inside the app process; keep their status item out of the menu bar.

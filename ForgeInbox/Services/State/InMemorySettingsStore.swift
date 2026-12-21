@@ -13,5 +13,5 @@ nonisolated final class InMemorySettingsStore: SyncedSettingsStore {
         values.withLock { $0[key] = data }
     }
 
-    var changes: AsyncStream<Void> { AsyncStream { _ in } }
+    var changes: AsyncStream<SyncedSettingsChange> { AsyncStream { _ in } }
 }

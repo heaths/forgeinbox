@@ -10,6 +10,7 @@ extension Logger {
     private nonisolated enum Subsystem {
         static let ui = "dev.heaths.ForgeInbox.UI"
         static let network = "dev.heaths.ForgeInbox.Network"
+        static let storage = "dev.heaths.ForgeInbox.Storage"
     }
 
     /// User actions in the UI, logged at `info` so they're kept only when requested.
@@ -30,6 +31,12 @@ extension Logger {
         static let polling = Logger(subsystem: Subsystem.network, category: "Polling")
         /// Fetching items and marking them read.
         static let read = Logger(subsystem: Subsystem.network, category: "Read")
+    }
+
+    /// Settings and accounts kept on this Mac or synced through iCloud.
+    nonisolated enum Storage {
+        /// iCloud key-value store changes and problems.
+        static let sync = Logger(subsystem: Subsystem.storage, category: "Sync")
     }
 }
 
