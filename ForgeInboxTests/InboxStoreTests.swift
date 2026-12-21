@@ -9,9 +9,10 @@ struct InboxStoreTests {
     let github = FakeGitHub()
     let defaults = UserDefaults(suiteName: "InboxStoreTests-\(UUID().uuidString)")!
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    let account: Account
 
     init() throws {
-        _ = try accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "alice", userID: "1"), token: "x")
+        account = try accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "alice", userID: "1"), token: "x")
         // Short enough to keep tests fast; tests await the timer rather than sleeping.
         defaults.set(0.05, forKey: InboxStore.dotDelayKey)
     }
@@ -131,22 +132,116 @@ struct InboxStoreTests {
         #expect(!store.hasNewItems)
     }
 
-    @Test func activityOnListedItemDoesNotShowDot() async {
-        github.threads = [("1", "2026-12-01T10:00:00Z")]
+    /// Refreshes with the list open and waits for the dot to clear, so `threads` are seen.
+    func makeStoreHavingSeen(_ threads: [FakeGitHub.Thread]) async -> InboxStore {
+        github.threads = threads
         let store = makeStore()
         store.isListVisible = true
         await store.refresh()
         await store.pendingClearCompleted()
+        store.isListVisible = false
+        return store
+    }
 
-        github.threads = [("1", "2026-12-01T10:30:00Z")]
+    @Test func seenItemWithSameUpdateTimeIsNotNew() async {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z")])
+        #expect(!store.hasNewItems)
+
         await store.refresh()
 
         #expect(!store.hasNewItems)
     }
+
+    @Test func seenItemWithNewerUpdateTimeIsNew() async {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z")])
+
+        github.threads = [("1", "2026-12-01T10:30:00Z")]
+        await store.refresh()
+
+        #expect(store.hasNewItems)
+    }
+
+    @Test func unseenItemIsNew() async {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z")])
+
+        github.threads = [("1", "2026-12-01T10:00:00Z"), ("2", "2026-12-01T10:05:00Z")]
+        await store.refresh()
+
+        #expect(store.hasNewItems)
+    }
+
+    @Test func itemsAreSeenWhenTheDotClearsNotWhenFetched() async {
+        github.threads = [("1", "2026-12-01T10:00:00Z")]
+        let store = makeStore()
+        await store.refresh()
+        await store.refresh()
+
+        // Never shown, so still unseen and still new.
+        #expect(store.seenItems.isEmpty)
+        #expect(store.hasNewItems)
+
+        store.isListVisible = true
+        await store.pendingClearCompleted()
+
+        #expect(store.seenItems[account.id]?.updatedAt.keys.sorted() == ["1"])
+        #expect(!store.hasNewItems)
+    }
+
+    @Test func successfulRefreshForgetsItemsNoLongerListed() async {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z"), ("2", "2026-12-01T10:05:00Z")])
+
+        github.threads = [("2", "2026-12-01T10:05:00Z")]
+        await store.refresh()
+
+        #expect(store.seenItems[account.id]?.updatedAt.keys.sorted() == ["2"])
+    }
+
+    @Test func failedRefreshKeepsSeenItems() async throws {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z"), ("2", "2026-12-01T10:05:00Z")])
+        let item = try #require(store.items.first { $0.serviceID == "1" })
+        await store.markRead(item)
+
+        github.status = 503
+        await store.refresh()
+        #expect(store.seenItems[account.id]?.updatedAt.keys.sorted() == ["1", "2"])
+
+        // GitHub hasn't caught up with the mark read yet; the item is still seen.
+        github.status = 200
+        await store.refresh()
+        #expect(!store.hasNewItems)
+    }
+
+    @Test func markedReadItemStillListedIsNotNew() async throws {
+        github.threads = [("1", "2026-12-01T10:00:00Z"), ("2", "2026-12-01T10:05:00Z")]
+        let store = makeStore()
+        await store.refresh()
+        // Marked read before the list was ever shown, so only marking it read makes it seen.
+        let item = try #require(store.items.first { $0.serviceID == "1" })
+        await store.markRead(item)
+        #expect(github.markedRead == ["1"])
+
+        store.isListVisible = true
+        await store.pendingClearCompleted()
+        #expect(!store.hasNewItems)
+
+        await store.refresh()
+
+        #expect(!store.hasNewItems)
+    }
+
+    @Test func removingAnAccountForgetsItsSeenItems() async throws {
+        let store = await makeStoreHavingSeen([("1", "2026-12-01T10:00:00Z")])
+        #expect(store.seenItems[account.id] != nil)
+
+        try accounts.remove(account.id)
+        store.syncAdapters()
+
+        #expect(store.seenItems[account.id] == nil)
+    }
 }
 
-/// Serves `GET /notifications` from ``threads``; every other request gets a 404, which the
-/// adapter tolerates for issue and pull request details.
+/// Serves `GET /notifications` from ``threads`` and `PATCH /notifications/threads/{id}`; every
+/// other request gets a 404, which the adapter tolerates for issue and pull request details.
 nonisolated struct FakeGitHub: Sendable {
     typealias Thread = (id: String, updatedAt: String)
 
@@ -159,6 +254,7 @@ nonisolated struct FakeGitHub: Sendable {
         var status = 200
         var headers: [String: String] = [:]
         var notificationRequests = 0
+        var markedRead: [String] = []
     }
 
     // Copies of the lock share one value, so the session's handler (on URLSession's threads)
@@ -188,10 +284,20 @@ nonisolated struct FakeGitHub: Sendable {
         state.withLock { $0.notificationRequests }
     }
 
+    /// Threads marked read, in order. They stay in ``threads``, as if GitHub hadn't caught up yet.
+    var markedRead: [String] {
+        state.withLock { $0.markedRead }
+    }
+
     init() {
         let state = state
         session = StubURLProtocol.makeSession { request in
-            guard request.url?.path == "/notifications" else {
+            let path = request.url?.path ?? ""
+            if request.httpMethod == "PATCH", path.hasPrefix("/notifications/threads/") {
+                state.withLock { $0.markedRead.append(String(path.split(separator: "/").last ?? "")) }
+                return (.stub(request, status: 205), Data())
+            }
+            guard path == "/notifications" else {
                 return (.stub(request, status: 404), Data(#"{"message":"Not Found"}"#.utf8))
             }
             let current = state.withLock { state in
