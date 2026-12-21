@@ -20,14 +20,32 @@ final class AccountStore {
         self.credentials = credentials
         accounts = load()
 
-        // Reload when another Mac adds or removes an account. [weak self] avoids keeping
-        // the store alive just because this loop is waiting.
+        // [weak self] avoids keeping the store alive just because this loop is waiting.
         let changes = settings.changes
         observer = Task { [weak self] in
-            for await _ in changes {
+            for await change in changes {
                 guard let self else { return }
-                accounts = load()
+                apply(change)
             }
+        }
+    }
+
+    /// Updates the accounts after iCloud changed them.
+    func apply(_ change: SyncedSettingsChange) {
+        switch change {
+        case .server, .accountChange:
+            // Another Mac added or removed an account; if a new iCloud account has none,
+            // loading seeds it with this Mac's.
+            accounts = load()
+        case .initialSync:
+            // iCloud discards what this Mac wrote before its first download, so add back
+            // accounts only this Mac had, such as those added before syncing worked.
+            var merged = load()
+            for account in accounts where !merged.contains(where: { $0.id == account.id || $0.isSameUser(as: account) }) {
+                merged.append(account)
+            }
+            accounts = merged
+            save()
         }
     }
 
