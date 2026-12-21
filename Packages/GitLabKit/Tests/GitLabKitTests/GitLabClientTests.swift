@@ -176,6 +176,22 @@ struct GitLabClientTests {
         try await GitLabClient(baseURL: baseURL, session: session).markAllTodosDone(token: token)
     }
 
+    @Test func listsMergeRequestsClosingIssue() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            #expect(request.url?.path == "/api/v4/projects/2/issues/7/closed_by")
+            #expect(request.url?.query == "per_page=100")
+            return (.stub(request), try .fixture("closed_by"))
+        }
+
+        let mergeRequests = try await GitLabClient(baseURL: baseURL, session: session)
+            .mergeRequestsClosingIssue(projectID: 2, issueIID: 7, token: token)
+
+        #expect(mergeRequests.map(\.iid) == [9, 8])
+        #expect(mergeRequests.map(\.state) == [.opened, .merged])
+        #expect(mergeRequests[0].mergedAt == nil)
+        #expect(mergeRequests[1].mergedAt == (try Date("2026-12-01T12:00:00Z", strategy: .iso8601)))
+    }
+
     @Test func fetchesCurrentUserWithAbsoluteAvatar() async throws {
         let session = StubURLProtocol.makeSession { request in
             #expect(request.url?.absoluteString == "https://gitlab.example.com/gitlab/api/v4/user")

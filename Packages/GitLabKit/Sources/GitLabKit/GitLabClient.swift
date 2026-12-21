@@ -88,6 +88,21 @@ public struct GitLabClient: Sendable {
         try await sendWithoutContent(request(url(for: "todos/mark_as_done"), method: "POST", token: token))
     }
 
+    // MARK: - Issues
+
+    /// Lists the merge requests that close an issue when merged
+    /// (`GET /projects/{id}/issues/{iid}/closed_by`).
+    ///
+    /// GitLab lists them whether or not they've merged yet, so check each one's
+    /// ``MergeRequest/state``. Needs `read_api` or `api`.
+    public func mergeRequestsClosingIssue(projectID: Int, issueIID: Int, token: AccessToken) async throws -> [MergeRequest] {
+        var components = URLComponents(url: url(for: "projects/\(projectID)/issues/\(issueIID)/closed_by"),
+                                       resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "per_page", value: "100")]
+        let response: Response<[MergeRequest]> = try await send(request(components.url!, token: token))
+        return try response.requireContent()
+    }
+
     // MARK: - URLs
 
     /// The web root that matches an API root: `<host>/api/v4` → `<host>`.

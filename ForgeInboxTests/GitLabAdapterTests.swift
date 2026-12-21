@@ -1,5 +1,6 @@
 import Foundation
 import GitLabKit
+import os
 import Testing
 @testable import ForgeInbox
 
@@ -41,6 +42,44 @@ struct GitLabAdapterTests {
 
         #expect(item.kind == kind)
         #expect(item.state == expected)
+    }
+
+    @Test func issueClosedByMergeRequestIsCompleted() throws {
+        let todo = try Self.todo(targetType: "Issue", action: "assigned", state: "closed")
+
+        #expect(GitLabAdapter.makeItem(from: todo, details: .init(closedByMergeRequest: true), accountID: accountID, webURL: webURL).state == .completed)
+        #expect(GitLabAdapter.makeItem(from: todo, details: .init(closedByMergeRequest: false), accountID: accountID, webURL: webURL).state == .closed)
+        #expect(GitLabAdapter.makeItem(from: todo, accountID: accountID, webURL: webURL).state == .closed)
+    }
+
+    @Test func checksClosedIssueOnlyWhenItChanges() async throws {
+        let server = ClosedIssueServer()
+        let account = Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.example.com/api/v4")!, login: "alice", userID: "1")
+        let adapter = GitLabAdapter(account: account, session: server.session) { AccessToken("x") }
+
+        let first = try await adapter.fetch()
+        #expect(first.items.map(\.state) == [.completed])
+        #expect(server.closedByRequests == 1)
+
+        // Same issue update time: no second check.
+        _ = try await adapter.fetch()
+        #expect(server.closedByRequests == 1)
+
+        // The issue changed, and its only merge request is no longer merged.
+        server.update(issueUpdatedAt: "2026-12-03T10:00:00.000Z", mergeRequestState: "opened")
+        let third = try await adapter.fetch()
+        #expect(third.items.map(\.state) == [.closed])
+        #expect(server.closedByRequests == 2)
+    }
+
+    @Test func failedCheckShowsClosed() async throws {
+        let server = ClosedIssueServer(closedByStatus: 500)
+        let account = Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.example.com/api/v4")!, login: "alice", userID: "1")
+        let adapter = GitLabAdapter(account: account, session: server.session) { AccessToken("x") }
+
+        let result = try await adapter.fetch()
+
+        #expect(result.items.map(\.state) == [.closed])
     }
 
     @Test func mentionsShareOneLabelAndUnknownActionsKeepTheirName() throws {
@@ -107,5 +146,62 @@ struct GitLabAdapterTests {
         }
         """
         return try GitLabClient.decoder.decode(Todo.self, from: Data(json.utf8))
+    }
+}
+
+/// Serves one to-do for a closed issue and the merge requests that close it, counting
+/// `closed_by` requests.
+nonisolated struct ClosedIssueServer: Sendable {
+    struct State {
+        var issueUpdatedAt = "2026-12-02T10:00:00.000Z"
+        var mergeRequestState = "merged"
+        var closedByRequests = 0
+    }
+
+    let session: URLSession
+    private let state: OSAllocatedUnfairLock<State>
+
+    init(closedByStatus: Int = 200) {
+        let state = OSAllocatedUnfairLock(initialState: State())
+        self.state = state
+        session = StubURLProtocol.makeSession { request in
+            let path = request.url?.path ?? ""
+            if path == "/api/v4/todos" {
+                let updatedAt = state.withLock { $0.issueUpdatedAt }
+                let json = """
+                [{
+                  "id": 102,
+                  "project": { "id": 2, "name": "cli", "path_with_namespace": "gitlab-org/cli" },
+                  "action_name": "assigned",
+                  "target_type": "Issue",
+                  "target": { "id": 34, "iid": 7, "state": "closed", "title": "Count to-dos",
+                              "created_at": "2026-11-30T09:00:00.000Z", "updated_at": "\(updatedAt)" },
+                  "target_url": "https://gitlab.example.com/gitlab-org/cli/-/issues/7",
+                  "state": "pending",
+                  "created_at": "2026-12-01T10:00:00.000Z",
+                  "updated_at": "2026-12-01T10:00:00.000Z"
+                }]
+                """
+                return (.stub(request), Data(json.utf8))
+            }
+            if path == "/api/v4/projects/2/issues/7/closed_by" {
+                let mergeRequestState = state.withLock { state in
+                    state.closedByRequests += 1
+                    return state.mergeRequestState
+                }
+                let json = #"[{ "id": 50, "iid": 8, "state": "\#(mergeRequestState)" }]"#
+                return (.stub(request, status: closedByStatus), Data(json.utf8))
+            }
+            return (.stub(request, status: 404), Data("{}".utf8))
+        }
+    }
+
+    var closedByRequests: Int { state.withLock { $0.closedByRequests } }
+
+    func update(issueUpdatedAt: String, mergeRequestState: String) {
+        state.withLock {
+            $0.issueUpdatedAt = issueUpdatedAt
+            $0.mergeRequestState = mergeRequestState
+        }
     }
 }
