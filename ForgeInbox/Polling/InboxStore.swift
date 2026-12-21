@@ -47,11 +47,18 @@ final class InboxStore {
 
     // MARK: - New items
 
-    /// Whether a refresh added items to the list that it hasn't shown yet. Drives the menu bar dot.
+    /// Whether a refresh brought items the user hasn't seen yet. Drives the menu bar dot.
     ///
-    /// Only additions count, by item ID: removed items don't, and neither does new activity on
-    /// an item already in the list. The first refresh after launch adds everything.
+    /// An item is new when its ID isn't in ``seenItems``, or the service lists it with a newer
+    /// update time than the one seen. Removed items don't count. The first refresh after launch
+    /// brings everything.
     private(set) var hasNewItems = false
+
+    /// Per account, the items the user has seen and their update times when seen.
+    ///
+    /// Items become seen when ``hasNewItems`` clears or the user marks them read, not when fetched,
+    /// so a refresh that lands before the user looks doesn't lose the signal.
+    @ObservationIgnored private(set) var seenItems: [Account.ID: SeenItems] = [:]
 
     /// Whether the inbox list is on screen. While it is, new items are cleared shortly after they arrive.
     var isListVisible = false {
@@ -74,7 +81,15 @@ final class InboxStore {
         clearNewItemsTask = Task {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
+            markAllSeen()
             hasNewItems = false
+        }
+    }
+
+    /// Records every item in the list as seen at its current update time.
+    private func markAllSeen() {
+        for (id, items) in itemsByAccount {
+            seenItems[id, default: SeenItems()].insert(items)
         }
     }
 
@@ -96,7 +111,9 @@ final class InboxStore {
         defer { isRefreshing = false }
 
         syncAdapters()
-        let previousIDs = Set(items.map(\.id))
+        // What was already in the list; an item there at the same update time was counted then.
+        let previous = Dictionary(items.map { ($0.id, $0.updatedAt) }) { a, b in max(a, b) }
+        var foundNewItems = false
         var outcomes: [Account.ID: RefreshOutcome] = [:]
 
         // Each child task returns a message instead of the error itself, since arbitrary
@@ -117,6 +134,16 @@ final class InboxStore {
             for await (id, outcome) in group {
                 switch outcome {
                 case .fetched(let result):
+                    // Only a successful fetch says what's gone; after a failure, keep everything seen.
+                    seenItems[id]?.prune(keeping: result.items)
+                    let seen = seenItems[id, default: SeenItems()]
+                    let newCount = result.items.count { item in
+                        seen.isNew(item) && previous[item.id].map { item.updatedAt > $0 } ?? true
+                    }
+                    if newCount > 0 {
+                        Logger.Network.polling.debug("Found \(newCount) new items for account \(id, privacy: .public)")
+                        foundNewItems = true
+                    }
                     itemsByAccount[id] = result.items
                     accountErrors[id] = nil
                     outcomes[id] = .success(nextPollAfter: result.nextPollAfter)
@@ -127,7 +154,7 @@ final class InboxStore {
             }
         }
 
-        if items.contains(where: { !previousIDs.contains($0.id) }) {
+        if foundNewItems {
             hasNewItems = true
             // A clear still pending from an earlier view mustn't hide these items, such as
             // after the list closed.
@@ -152,9 +179,10 @@ final class InboxStore {
         for id in adapters.keys where current[id] == nil {
             adapters[id] = nil
         }
-        for id in Set(itemsByAccount.keys).union(accountErrors.keys) where current[id] == nil {
+        for id in Set(itemsByAccount.keys).union(accountErrors.keys).union(seenItems.keys) where current[id] == nil {
             itemsByAccount[id] = nil
             accountErrors[id] = nil
+            seenItems[id] = nil
         }
 
         for account in current.values where adapters[account.id] == nil {
@@ -286,6 +314,8 @@ final class InboxStore {
         for (accountID, accountItems) in byAccount {
             let ids = Set(accountItems.map(\.id))
             itemsByAccount[accountID]?.removeAll { ids.contains($0.id) }
+            // The service may still list them until the change reaches it; they aren't new then.
+            seenItems[accountID, default: SeenItems()].insert(accountItems)
         }
 
         await withTaskGroup(of: (Account.ID, String?).self) { group in
