@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "cid": "bafyreicopfbhmww5gw6swn6khf4fiw2kxnewcyttpik3rjesx2p5dm7w64",
+      "uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/5080",
+      "value": {
+        "$type": "org.tangled.track.ticket",
+        "body": { "$type": "org.tangled.markup.markdown", "text": "It should." },
+        "createdAt": "2026-12-26T19:21:19Z",
+        "state": "open",
+        "tangledLabels": [{ "$type": "org.tangled.label.defs#labelToken", "key": "area-web" }],
+        "title": { "$type": "org.tangled.markup.markdown#inline", "text": "permalink does not use did" }
+      }
+    },
+    {
+      "uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/5082",
+      "value": {
+        "$type": "org.tangled.track.ticket",
+        "createdAt": "2026-12-27T02:11:36Z",
+        "state": "completed",
+        "targetBranch": "master",
+        "title": { "$type": "org.tangled.markup.markdown#inline", "text": "knot2: let libgit2 clients fetch by commit hash" }
+      }
+    },
+    { "uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/1", "value": { "title": "a shape this version can't read" } }
+  ]
+}

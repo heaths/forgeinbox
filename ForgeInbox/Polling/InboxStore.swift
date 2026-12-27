@@ -3,6 +3,7 @@ import GitHubKit
 import GitLabKit
 import GiteaKit
 import Observation
+import TangledKit
 import os
 
 /// Every account's current items, plus refresh and mark-read actions for the UI.
@@ -260,7 +261,15 @@ final class InboxStore {
                 GiteaKit.AccessToken(try await provider.token().accessToken)
             }
         case .tangled:
-            return nil
+            // The DID, which every Tangled account is added with.
+            guard let did = account.userID else { return nil }
+            // TODO(Tangled OAuth): When `account.oauthClientID` is set, pass a provider that uses
+            // the OAuth session instead. The adapter doesn't change.
+            let provider = makeTokenProvider(for: account, refresh: nil)
+            let tokens = AppPasswordServiceTokens(accountID: account.id, did: did, session: session) {
+                try await provider.token().accessToken
+            }
+            return TangledAdapter(account: account, session: session, tokens: tokens)
         }
     }
 

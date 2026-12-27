@@ -32,6 +32,11 @@ cd Packages/GiteaKit
 swift test
 ```
 
+```bash
+cd Packages/TangledKit
+swift test
+```
+
 The [test workflow](.github/workflows/test.yml) runs each of them for every push and pull request to `main`.
 
 ## Translations

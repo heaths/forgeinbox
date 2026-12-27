@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The Add Account window.
 ///
-/// Offers GitHub, GitLab, Gitea, Forgejo and Codeberg, each with its own trademark rules for
+/// Offers GitHub, GitLab, Gitea, Forgejo, Codeberg and Tangled, each with its own trademark rules for
 /// how its name appears (see the plan's Branding section).
 struct AddAccountView: View {
     @Environment(PollEngine.self) private var pollEngine
@@ -16,6 +16,7 @@ struct AddAccountView: View {
     @State private var gitHubModel: AddGitHubAccountModel
     @State private var gitLabModel: AddGitLabAccountModel
     @State private var giteaModel: AddGiteaAccountModel
+    @State private var tangledModel: AddTangledAccountModel
 
     /// Takes the store directly, not from the environment, so the models exist before the
     /// window first measures its content. An empty first layout made the window too small.
@@ -24,6 +25,7 @@ struct AddAccountView: View {
         _gitHubModel = State(initialValue: AddGitHubAccountModel(accounts: accountStore))
         _gitLabModel = State(initialValue: AddGitLabAccountModel(accounts: accountStore))
         _giteaModel = State(initialValue: AddGiteaAccountModel(accounts: accountStore))
+        _tangledModel = State(initialValue: AddTangledAccountModel(accounts: accountStore))
     }
 
     var body: some View {
@@ -33,7 +35,9 @@ struct AddAccountView: View {
                 AddGitLabAccountForm(model: gitLabModel, service: $service) { close() }
             case .gitea, .forgejo, .codeberg:
                 AddGiteaAccountForm(model: giteaModel, service: $service) { close() }
-            default:
+            case .tangled:
+                AddTangledAccountForm(model: tangledModel, service: $service) { close() }
+            case .github:
                 AddGitHubAccountForm(model: gitHubModel, service: $service) { close() }
             }
         }
@@ -46,11 +50,13 @@ struct AddAccountView: View {
             gitHubModel = AddGitHubAccountModel(accounts: accountStore)
             gitLabModel = AddGitLabAccountModel(accounts: accountStore)
             giteaModel = AddGiteaAccountModel(accounts: accountStore)
+            tangledModel = AddTangledAccountModel(accounts: accountStore)
         }
         .onDisappear {
             gitHubModel.cancel()
             gitLabModel.cancel()
             giteaModel.cancel()
+            tangledModel.cancel()
         }
         .onChange(of: service) { _, service in
             // One model serves the three services that share Gitea's API.
@@ -65,6 +71,9 @@ struct AddAccountView: View {
             if case .finished = phase { finish() }
         }
         .onChange(of: giteaModel.phase) { _, phase in
+            if case .finished = phase { finish() }
+        }
+        .onChange(of: tangledModel.phase) { _, phase in
             if case .finished = phase { finish() }
         }
     }
@@ -93,6 +102,7 @@ private struct ServicePicker: View {
             Text(verbatim: "Gitea").tag(ForgeKind.gitea)
             Text(verbatim: "Forgejo").tag(ForgeKind.forgejo)
             Text(verbatim: "Codeberg").tag(ForgeKind.codeberg)
+            Text(verbatim: "Tangled").tag(ForgeKind.tangled)
         }
     }
 }
@@ -528,6 +538,87 @@ private struct AddGitLabAccountForm: View {
     }
 }
 
+/// Adds a Tangled account with an ATProto handle and an app password.
+private struct AddTangledAccountForm: View {
+    @Bindable var model: AddTangledAccountModel
+    @Binding var service: ForgeKind
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ServicePicker(service: $service)
+                }
+
+                // TODO(Tangled OAuth): Add the Browser/Token picker the other forms have.
+                Section {
+                    TextField("Handle", text: $model.handle, prompt: Text(verbatim: "alice.tngl.sh"))
+                        .autocorrectionDisabled()
+                    // The domains are examples of what to type; many people don't know that their
+                    // Bluesky account works here.
+                    Text("Your ATProto handle, which includes Bluesky (alice.bsky.social) and Tangled (alice.tngl.sh) accounts.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    AppPasswordField(password: $model.appPassword)
+                    AppPasswordField.help
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let errorMessage = model.errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .disabled(model.phase != .editing)
+
+            buttons
+                .padding(20)
+        }
+    }
+
+    private var buttons: some View {
+        HStack {
+            if model.phase == .verifying {
+                ProgressView().controlSize(.small)
+            }
+            Spacer()
+            Button("Cancel") {
+                if model.phase == .editing {
+                    onCancel()
+                } else {
+                    model.cancel()
+                }
+            }
+            .keyboardShortcut(.cancelAction)
+            Button("Add Account") {
+                model.submit()
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!model.canSubmit)
+            .help(model.canSubmit ? Text(verbatim: "") : Text("Enter your handle and app password first."))
+        }
+    }
+}
+
+/// The app password field and its help text, shared by Add Account and Update Token.
+struct AppPasswordField: View {
+    @Binding var password: String
+
+    var body: some View {
+        SecureField("App password", text: $password, prompt: Text(verbatim: "xxxx-xxxx-xxxx-xxxx"))
+    }
+
+    /// Says where to get an app password and what it allows.
+    static var help: Text {
+        Text("Create an app password in your account's settings; don't use your main password. It gives Forge Inbox broader access than it needs.")
+    }
+}
+
 #Preview("GitHub") {
     // An in-memory store keeps the preview away from iCloud and the Keychain.
     AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
@@ -548,6 +639,12 @@ private struct AddGitLabAccountForm: View {
         .frame(width: 460, height: 520)
 }
 
+#Preview("Tangled") {
+    AddTangledAccountForm(model: AddTangledAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
+                          service: .constant(.tangled)) {}
+        .frame(width: 460, height: 420)
+}
+
 #Preview("Sign In Again") {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1", oauthClientID: "app"),
@@ -559,6 +656,13 @@ private struct AddGitLabAccountForm: View {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "heaths", userID: "2"),
                 accountStore: accounts)
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
+#Preview("Update App Password") {
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    SignInView(account: Account(kind: .tangled, baseURL: URL(string: "https://tangled.org")!, login: "alice.tngl.sh", userID: "did:plc:alice"),
+               accountStore: accounts)
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
 }
 

@@ -1,0 +1,9 @@
+{
+  "@context": ["https://www.w3.org/ns/did/v1"],
+  "id": "did:plc:wshs7t2adsemcrrd4snkeqli",
+  "alsoKnownAs": ["at://tangled.org"],
+  "service": [
+    { "id": "#other", "type": "Other", "serviceEndpoint": { "uri": "https://other.example.com" } },
+    { "id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example.com" }
+  ]
+}

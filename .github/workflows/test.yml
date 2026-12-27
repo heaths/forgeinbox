@@ -48,6 +48,10 @@ jobs:
         working-directory: Packages/GiteaKit
         run: swift test
 
+      - name: Test TangledKit
+        working-directory: Packages/TangledKit
+        run: swift test
+
       # CI has no signing certificate, so build unsigned; the tests use in-memory stores
       # and don't need the app's entitlements.
       - name: Test app

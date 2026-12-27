@@ -21,6 +21,9 @@
     }, {
       "kind": "local",
       "path": "Packages/GiteaKit",
+    }, {
+      "kind": "local",
+      "path": "Packages/TangledKit",
     },
   ],
   "files": [
@@ -56,6 +59,9 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "GiteaKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "TangledKit",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

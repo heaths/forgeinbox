@@ -111,3 +111,23 @@ extension AddGiteaAccountModel: SignInModel {
         return account
     }
 }
+
+extension AddTangledAccountModel: SignInModel {
+    // TODO(Tangled OAuth): True when the account signed in with OAuth.
+    var usesBrowser: Bool { false }
+    var isEditing: Bool { phase == .editing }
+    var isWorking: Bool { phase == .verifying }
+    var pendingCode: PendingDeviceCode? { nil }
+    // Where app passwords are created depends on the account's server.
+    var newTokenURL: URL? { nil }
+
+    var personalAccessToken: String {
+        get { appPassword }
+        set { appPassword = newValue }
+    }
+
+    var finishedAccount: Account? {
+        guard case .finished(let account) = phase else { return nil }
+        return account
+    }
+}
