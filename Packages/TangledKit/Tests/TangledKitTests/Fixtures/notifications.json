@@ -1,0 +1,26 @@
+{
+  "notifications": [
+    {
+      "uri": "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/org.tangled.feed.comment/3mabcdefghi2k",
+      "type": "pull_commented",
+      "category": "work",
+      "actorDid": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+      "read": false,
+      "createdAt": "2026-12-26T10:05:00.123Z",
+      "repoDid": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+      "pullAt": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/5082"
+    },
+    {
+      "uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/5080",
+      "type": "something_new",
+      "category": "work",
+      "actorDid": "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb",
+      "read": true,
+      "createdAt": "2026-12-26T10:00:00Z",
+      "repoDid": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+      "issueAt": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/5080"
+    }
+  ],
+  "workUnreadCount": 1,
+  "socialUnreadCount": 0
+}

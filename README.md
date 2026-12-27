@@ -50,7 +50,7 @@ gh attestation verify ForgeInbox-<version>.dmg --repo heaths/forgeinbox
 | GitLab™                       | Supported |
 | Gitea                         | Supported |
 | Forgejo, including [Codeberg] | Supported |
-| [Tangled]                     | Planned   |
+| [Tangled]                     | Supported |
 
 GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
 
@@ -110,6 +110,18 @@ Gitea 1.23 and later limit the token to the scopes Forge Inbox asks for: `read:n
 
 Open **Settings** > **Applications** and, under **Generate new token**, give **notification** read and write access and **user** read access. **Create an access token** in Forge Inbox opens this page.
 
+### Tangled
+
+Forge Inbox shows your unread [Tangled] notifications for issues, pull requests, mentions and invitations, but not stars or follows. Marking an item read marks its notifications read on Tangled. Tangled's notification API isn't documented yet, so a change on their side may stop this from working until Forge Inbox is updated.
+
+Choose **Tangled** and enter your full ATProto handle, which can be from Tangled (`alice.tngl.sh`), Bluesky (`alice.bsky.social`) or any other ATProto provider, and an [app password](#tangled-app-passwords). Browser sign-in isn't supported yet.
+
+#### Tangled app passwords
+
+Create an app password with the provider that hosts your account. For Bluesky, open **Settings** > **Privacy and security** > **App passwords** ([on Bluesky][bluesky-app-passwords]). Forge Inbox sends it only to that provider and doesn't accept your main password.
+
+ATProto can't limit what an app password can access, so it allows more than Forge Inbox needs. You can revoke it at any time without changing your main password.
+
 ## License
 
 Licensed under the [MIT](LICENSE.txt) license.
@@ -128,3 +140,4 @@ Licensed under the [MIT](LICENSE.txt) license.
 [codeberg-applications]: https://codeberg.org/user/settings/applications
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org
+[bluesky-app-passwords]: https://bsky.app/settings/app-passwords

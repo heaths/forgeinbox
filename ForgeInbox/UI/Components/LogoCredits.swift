@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// Gitea's and Forgejo's logos are CC BY-SA 4.0. Codeberg's is CC0 and needs no credit, only
 /// its trademark notice, which Add Account shows. GitHub's Invertocat is used under GitHub's
-/// logo rules, which ask for no credit.
+/// logo rules, and Tangled's logo under its brand license; neither asks for credit.
 struct LogoCredits: View {
     /// The services to credit; defaults to all that need it.
     var kinds: [ForgeKind] = [.gitea, .forgejo]

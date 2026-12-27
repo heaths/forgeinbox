@@ -2,8 +2,11 @@
 import Foundation
 import os
 
-/// Ticks with `NSBackgroundActivityScheduler`, which runs work later than asked (never
-/// earlier) to coalesce timers and respect App Nap.
+/// Ticks with `NSBackgroundActivityScheduler`, which may run work later than asked to coalesce
+/// timers and respect App Nap.
+///
+/// The first tick after a reschedule can come early, even within seconds. That's harmless:
+/// ``PollEngine`` skips accounts that aren't due.
 final class BackgroundActivityPollScheduler: PollScheduler {
     private let identifier: String
     private var activity: NSBackgroundActivityScheduler?

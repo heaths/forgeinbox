@@ -11,21 +11,22 @@ struct SignInView: View {
         case github(AddGitHubAccountModel)
         case gitlab(AddGitLabAccountModel)
         case gitea(AddGiteaAccountModel)
+        case tangled(AddTangledAccountModel)
     }
 
     let account: Account
     /// Whether to show the title in the content, as a sheet has no title bar.
     let showsTitle: Bool
-    @State private var model: Model?
+    @State private var model: Model
 
     init(account: Account, accountStore: AccountStore, showsTitle: Bool = true) {
         self.account = account
         self.showsTitle = showsTitle
-        let model: Model? = switch account.kind {
+        let model: Model = switch account.kind {
         case .github: .github(AddGitHubAccountModel(reauthenticating: account, accounts: accountStore))
         case .gitlab: .gitlab(AddGitLabAccountModel(reauthenticating: account, accounts: accountStore))
         case .gitea, .forgejo, .codeberg: .gitea(AddGiteaAccountModel(reauthenticating: account, accounts: accountStore))
-        case .tangled: nil
+        case .tangled: .tangled(AddTangledAccountModel(reauthenticating: account, accounts: accountStore))
         }
         _model = State(initialValue: model)
     }
@@ -35,7 +36,7 @@ struct SignInView: View {
         case .github(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
         case .gitlab(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
         case .gitea(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
-        case nil: EmptyView()
+        case .tangled(let model): SignInContent(account: account, model: model, showsTitle: showsTitle)
         }
     }
 }
@@ -129,10 +130,15 @@ private struct SignInContent<Model: SignInModel>: View {
             default: Link("Create a classic token on GitHub", destination: url)
             }
         }
-        SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste the new token"))
+        if account.kind == .tangled {
+            AppPasswordField(password: $model.personalAccessToken)
+        } else {
+            SecureField("Token", text: $model.personalAccessToken, prompt: Text("Paste the new token"))
+        }
         Group {
             switch account.kind {
             case .gitlab: Text("Use a token with the api scope.")
+            case .tangled: AppPasswordField.help
             case .gitea, .forgejo, .codeberg: Text("Use a token with read and write access to notifications and read access to user.")
             default: Text("GitHub's notifications API only accepts classic tokens with the notifications scope. Fine-grained tokens won't work.")
             }

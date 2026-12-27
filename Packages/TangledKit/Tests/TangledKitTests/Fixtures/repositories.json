@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "cid": "bafyreifre5mcp6gnppyd35b4yvki7ci4yppew3ry5flpgr4il73xocssvi",
+      "uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self",
+      "value": {
+        "$type": "org.tangled.repo.manifest",
+        "createdAt": "2025-02-23T18:43:18.000000Z",
+        "declaration": { "name": "core", "owner": "did:plc:wshs7t2adsemcrrd4snkeqli" },
+        "description": "Monorepo for Tangled"
+      }
+    }
+  ]
+}

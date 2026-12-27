@@ -19,6 +19,10 @@
       {
         "path": "Packages/GiteaKit/Sources/GiteaKit/Resources/Localizable.xcstrings",
         "namespace": "GiteaKit"
+      },
+      {
+        "path": "Packages/TangledKit/Sources/TangledKit/Resources/Localizable.xcstrings",
+        "namespace": "TangledKit"
       }
     ],
     "forceMode": "KEEP",
