@@ -384,8 +384,18 @@ private struct AccountRow: View {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let inbox = InboxStore(accounts: accounts)
     // More than the list shows at once, so it scrolls.
-    for i in 1...8 {
-        _ = try? accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "user\(i)", userID: "\(i)"), token: "x")
+    let max = ForgeKind.allCases.count
+    for i in 1...max * 2 {
+        let kind = ForgeKind.allCases[i % max]
+        _ = try? accounts.add(
+            Account(
+                kind: kind,
+                baseURL: URL(string: "https://api.\(kind).com")!,
+                login: "user\(i)",
+                userID: "\(i)"
+            ),
+            token: "x"
+        )
     }
     return AccountsSettingsView()
         .environment(accounts)
