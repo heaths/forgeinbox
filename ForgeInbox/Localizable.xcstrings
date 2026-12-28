@@ -644,7 +644,14 @@
       }
     },
     "Enter your handle first." : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Primero introduce tu handle."
+          }
+        }
+      }
     },
     "Enter your server." : {
       "comment" : "A tooltip for the Gitea server URL field.",
@@ -718,7 +725,14 @@
       }
     },
     "Forge Inbox can only read your Tangled notifications and mark them read. This works on this Mac only, and you'll need to sign in again at least every two weeks." : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Forge Inbox solo puede leer tus notificaciones de Tangled y marcarlas como leídas. Esto funciona únicamente en este Mac y tendrás que volver a iniciar sesión al menos cada dos semanas."
+          }
+        }
+      }
     },
     "Forge Inbox detects whether the server runs Gitea or Forgejo." : {
       "comment" : "A description of how Forge Inbox determines whether a Gitea server is Gitea or Forgejo.",
@@ -1523,10 +1537,24 @@
       }
     },
     "Sign in on this Mac" : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inicia sesión en este Mac"
+          }
+        }
+      }
     },
     "Sign in on this Mac. Browser sign-in for this account isn't shared between Macs and lasts up to two weeks." : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inicia sesión en este Mac. El inicio de sesión con el navegador de esta cuenta no se comparte entre tus Mac y dura hasta dos semanas."
+          }
+        }
+      }
     },
     "Sign in with" : {
       "comment" : "A label for a picker that lets the user choose how to sign in.",
