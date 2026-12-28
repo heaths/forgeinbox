@@ -33,18 +33,17 @@ struct XRPC: Sendable {
         return request
     }
 
-    func send<Value: Decodable & Sendable>(_ request: URLRequest, as type: Value.Type = Value.self) async throws -> Response<Value> {
-        let (data, metadata) = try await perform(request)
+    func send<Value: Decodable & Sendable>(_ request: URLRequest, as type: Value.Type = Value.self,
+                                              authorizer: (any RequestAuthorizer)? = nil) async throws -> Response<Value> {
+        let (data, metadata) = try await perform(request, authorizer: authorizer)
         guard let value = try? Self.decoder.decode(Value.self, from: data) else { throw TangledError.invalidResponse }
         return Response(value: value, metadata: metadata)
     }
 
     /// Sends a request and returns its raw body if it succeeded.
     @discardableResult
-    func perform(_ request: URLRequest) async throws -> (Data, ResponseMetadata) {
-        let (data, response) = try await session.data(for: request, delegate: RedirectBlocker())
-        guard let http = response as? HTTPURLResponse else { throw TangledError.invalidResponse }
-
+    func perform(_ request: URLRequest, authorizer: (any RequestAuthorizer)? = nil) async throws -> (Data, ResponseMetadata) {
+        let (data, http) = try await response(to: request, authorizer: authorizer)
         let metadata = ResponseMetadata(response: http)
         let body = try? Self.decoder.decode(ErrorBody.self, from: data)
         switch http.statusCode {
@@ -66,6 +65,24 @@ struct XRPC: Sendable {
             throw TangledError.rateLimited(metadata)
         default:
             throw TangledError.unexpectedStatus(metadata, message: body?.message ?? body?.error)
+        }
+    }
+
+    /// Sends a request and returns the response whatever its status, after at most one retry that
+    /// `authorizer` asks for.
+    func response(to request: URLRequest, authorizer: (any RequestAuthorizer)?) async throws -> (Data, HTTPURLResponse) {
+        var isRetry = false
+        while true {
+            var authorized = request
+            try await authorizer?.authorize(&authorized)
+            let (data, response) = try await session.data(for: authorized, delegate: RedirectBlocker())
+            guard let http = response as? HTTPURLResponse else { throw TangledError.invalidResponse }
+
+            let error = (try? Self.decoder.decode(ErrorBody.self, from: data))?.error
+            // Asked even after a retry, since the authorizer also reads successful responses.
+            let shouldRetry = authorizer?.shouldRetry(after: http, error: error) ?? false
+            guard shouldRetry, !isRetry else { return (data, http) }
+            isRetry = true
         }
     }
 

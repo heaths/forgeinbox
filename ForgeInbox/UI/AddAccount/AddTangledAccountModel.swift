@@ -7,9 +7,9 @@ import TangledKit
 ///
 /// Any ATProto account works, including Bluesky ones. The password only goes to the server that
 /// hosts the account, never to Tangled.
-// TODO(Tangled OAuth): Add a browser method: pushed authorization request, PKCE and DPoP, with a
-// custom URL scheme redirect, since the spec allows loopback only for development. It needs client
-// metadata hosted at an HTTPS URL; that URL is the client ID to save in `Account.oauthClientID`,
+// TODO(Tangled OAuth): Add a browser method with TangledKit's `AuthorizationCodeFlow` and
+// `ASWebAuthenticationSession`, since the spec allows loopback redirects only for development.
+// Save the client ID (the URL of docs/oauth-client-metadata.json) in `Account.oauthClientID`,
 // where `nil` means an app password.
 @Observable
 final class AddTangledAccountModel {
