@@ -74,7 +74,7 @@ struct AuthorizationCodeFlowTests {
         do {
             _ = try await flow.exchange(callbackURL: URL(string: "http://127.0.0.1:52123/?error=access_denied&state=\(authorization.state)")!,
                                         authorization: authorization)
-        } catch GiteaError.oauth(let error) {
+        } catch GiteaError.oauth(let error, _) {
             #expect(error == .accessDenied)
         }
     }
@@ -93,17 +93,59 @@ struct AuthorizationCodeFlowTests {
         #expect(token.refreshToken == "rt_2")
     }
 
-    @Test func rejectedRefreshIsInvalidGrant() async throws {
+    /// Gitea and Forgejo report an unusable refresh token as `unauthorized_client`.
+    @Test(arguments: [
+        ("invalid_grant", "grant does not exist"),
+        ("unauthorized_client", "token was already used"),
+        ("unauthorized_client", "unable to parse refresh token"),
+    ])
+    func rejectedRefreshIsInvalidGrant(code: String, description: String) async throws {
+        let (error, message) = try #require(try await refreshError(body: #"{"error":"\#(code)","error_description":"\#(description)"}"#))
+
+        #expect(error == .invalidGrant)
+        #expect(message == description)
+    }
+
+    @Test func rejectedRefreshWithoutDescription() async throws {
+        let (error, message) = try #require(try await refreshError(body: #"{"error":"unauthorized_client"}"#))
+
+        #expect(error == .invalidGrant)
+        #expect(message == nil)
+    }
+
+    @Test func otherRefreshErrorsKeepTheirCode() async throws {
+        let (error, _) = try #require(try await refreshError(body: #"{"error":"invalid_client","error_description":"invalid empty client secret"}"#))
+
+        #expect(error == .invalidClient)
+    }
+
+    @Test func unauthorizedClientAtSignInKeepsItsCode() async throws {
         let session = StubURLProtocol.makeSession { request in
-            (.stub(request, status: 400), Data(#"{"error":"invalid_grant","error_description":"refresh token already used"}"#.utf8))
+            (.stub(request, status: 400), Data(#"{"error":"unauthorized_client","error_description":"client is not authorized"}"#.utf8))
         }
         let flow = AuthorizationCodeFlow(clientID: "client", webURL: webURL, session: session)
+        let authorization = flow.makeAuthorization(redirectURI: redirectURI)
+        let callback = URL(string: "http://127.0.0.1:52123/?code=x&state=\(authorization.state)")!
 
+        await #expect {
+            try await flow.exchange(callbackURL: callback, authorization: authorization)
+        } throws: { error in
+            guard case GiteaError.oauth(.unauthorizedClient, _) = error else { return false }
+            return true
+        }
+    }
+
+    /// The OAuth error and message a refresh throws when the server answers 400 with `body`.
+    private func refreshError(body: String) async throws -> (OAuthError, String?)? {
+        let session = StubURLProtocol.makeSession { request in
+            (.stub(request, status: 400), Data(body.utf8))
+        }
+        let flow = AuthorizationCodeFlow(clientID: "client", webURL: webURL, session: session)
         do {
             _ = try await flow.refresh(AccessToken("gto_old", refreshToken: "rt_1"))
-            Issue.record("Expected an error")
-        } catch GiteaError.oauth(let error) {
-            #expect(error == .invalidGrant)
+            return nil
+        } catch GiteaError.oauth(let error, let message) {
+            return (error, message)
         }
     }
 

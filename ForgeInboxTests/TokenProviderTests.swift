@@ -66,7 +66,7 @@ struct TokenProviderTests {
         let provider = makeProvider { _ in
             // The other Mac's token syncs in while our refresh is rejected as already used.
             try credentials.setToken(synced.storageString, for: accountID)
-            throw TokenRefreshError.rejected
+            throw TokenRefreshError.rejected()
         }
 
         #expect(try await provider.token() == synced)
@@ -77,7 +77,7 @@ struct TokenProviderTests {
         let refreshes = Counter()
         let provider = makeProvider { _ in
             await refreshes.increment()
-            throw TokenRefreshError.rejected
+            throw TokenRefreshError.rejected()
         }
 
         await #expect(throws: TokenError.self) { try await provider.token() }

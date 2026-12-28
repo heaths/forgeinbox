@@ -54,6 +54,7 @@ struct GiteaAdapterTests {
         #expect(error.requiresSignIn)
         #expect(error.retryAfter == .seconds(5))
         #expect(GiteaError.oauth(.invalidGrant).requiresSignIn)
+        #expect(GiteaError.oauth(.invalidGrant, message: "token was already used").requiresSignIn)
         #expect(!GiteaError.rateLimited(ResponseMetadata(response: response)).requiresSignIn)
     }
 

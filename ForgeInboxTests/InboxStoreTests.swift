@@ -517,6 +517,21 @@ struct GiteaInboxStoreTests {
         #expect(store.hasNewItems)
     }
 
+    @Test func usedRefreshTokenNeedsSignInAndIsNotResent() async throws {
+        let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+        let expired = StoredToken(accessToken: "a", refreshToken: "r", expiresAt: .distantPast)
+        try accounts.add(Account(kind: .codeberg, baseURL: URL(string: "https://codeberg.org/api/v1")!, login: "alice", userID: "1", oauthClientID: "client"),
+                         token: expired.storageString)
+        let store = InboxStore(accounts: accounts, defaults: UserDefaults(suiteName: UUID().uuidString)!, session: forgejo.session)
+
+        await store.refresh()
+        await store.refresh()
+
+        let problem = try #require(store.accountErrors.values.first)
+        #expect(problem.requiresSignIn)
+        #expect(forgejo.refreshRequests == 1)
+    }
+
     @Test func unchangedInboxSkipsTheFullList() async {
         forgejo.threads = [(1, "2026-12-01T10:00:00Z"), (2, "2026-12-01T10:05:00Z")]
         let store = makeStore()
@@ -584,9 +599,13 @@ nonisolated struct FakeGitea: Sendable {
         var markedRead: [Int] = []
         var fullListRequests = 0
         var sinceRequests = 0
+        var refreshRequests = 0
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// How many times a token refresh was requested. Every one is refused as already used.
+    var refreshRequests: Int { state.withLock { $0.refreshRequests } }
 
     /// The unread threads, as IDs and ISO 8601 update times.
     var threads: [Thread] {
@@ -613,6 +632,10 @@ nonisolated struct FakeGitea: Sendable {
             let date = { (text: String) in try? Date(text, strategy: .iso8601) }
 
             switch (request.httpMethod, path) {
+            case ("POST", "/login/oauth/access_token"):
+                state.withLock { $0.refreshRequests += 1 }
+                let body = #"{"error":"unauthorized_client","error_description":"token was already used"}"#
+                return (.stub(request, status: 400, headers: headers), Data(body.utf8))
             case ("GET", "/api/v1/notifications/new"):
                 let count = state.withLock { $0.threads.count }
                 return (.stub(request, headers: headers), Data(#"{"new": \#(count)}"#.utf8))
