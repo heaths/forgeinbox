@@ -86,6 +86,8 @@ private struct SignInContent<Model: SignInModel>: View {
             } else if let url = model.pendingBrowserURL {
                 BrowserAuthorizationView(url: url, serviceName: serviceName)
                     .padding(.horizontal, 20)
+            } else if model.isWaitingForBrowser {
+                WaitingForAuthorizationLabel()
             }
 
             buttons
@@ -116,6 +118,11 @@ private struct SignInContent<Model: SignInModel>: View {
         switch account.kind {
         case .gitlab: Text("You'll enter a one-time code on GitLab to authorize Forge Inbox.")
         case .gitea, .forgejo, .codeberg: Text("You'll approve Forge Inbox in your browser.")
+        case .tangled:
+            Text("You'll approve Forge Inbox in your browser.")
+            AddTangledAccountForm.browserHelp
+                .font(.callout)
+                .foregroundStyle(.secondary)
         default: Text("You'll enter a one-time code on GitHub to authorize Forge Inbox.")
         }
     }

@@ -31,6 +31,8 @@ final class InboxStore {
         didSet { items = itemsByAccount.values.flatMap { $0 } }
     }
     @ObservationIgnored private var adapters: [Account.ID: any ForgeAdapter] = [:]
+    /// The client ID each adapter was made with, or `nil` inside for a token or app password.
+    @ObservationIgnored private var adapterClientIDs: [Account.ID: String?] = [:]
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let session: URLSession
@@ -177,8 +179,14 @@ final class InboxStore {
     func syncAdapters() {
         let current = Dictionary(uniqueKeysWithValues: accounts.accounts.map { ($0.id, $0) })
 
-        for id in adapters.keys where current[id] == nil {
-            adapters[id] = nil
+        for id in adapters.keys {
+            // Adding an account again, here or on another Mac, can change how it signs in, which
+            // an adapter can't.
+            guard let account = current[id], adapterClientIDs[id] == .some(account.oauthClientID) else {
+                adapters[id] = nil
+                adapterClientIDs[id] = nil
+                continue
+            }
         }
         for id in Set(itemsByAccount.keys).union(accountErrors.keys).union(seenItems.keys) where current[id] == nil {
             itemsByAccount[id] = nil
@@ -190,6 +198,7 @@ final class InboxStore {
             if let adapter = makeAdapter(for: account) {
                 Logger.Network.read.debug("Created \(account.kind.rawValue, privacy: .public) adapter for account \(account.id, privacy: .public)")
                 adapters[account.id] = adapter
+                adapterClientIDs[account.id] = .some(account.oauthClientID)
             } else {
                 accountErrors[account.id] = AccountProblem(
                     message: String(localized: "\(account.kind.displayName) isn't supported yet.",
@@ -263,8 +272,11 @@ final class InboxStore {
         case .tangled:
             // The DID, which every Tangled account is added with.
             guard let did = account.userID else { return nil }
-            // TODO(Tangled OAuth): When `account.oauthClientID` is set, pass a provider that uses
-            // the OAuth session instead. The adapter doesn't change.
+            if let clientID = account.oauthClientID {
+                let tokens = OAuthServiceTokens(accountID: account.id, did: did, clientID: clientID,
+                                                credentials: accounts.deviceCredentials, session: session)
+                return TangledAdapter(account: account, session: session, tokens: tokens)
+            }
             let provider = makeTokenProvider(for: account, refresh: nil)
             let tokens = AppPasswordServiceTokens(accountID: account.id, did: did, session: session) {
                 try await provider.token().accessToken

@@ -5,13 +5,32 @@ import Security
 ///
 /// Synced items need the data protection keychain, which needs the Keychain Sharing
 /// capability. Without it, tokens are stored in the local login keychain instead.
+/// ``thisDevice(service:)`` makes a store whose items never sync.
 nonisolated struct KeychainCredentialStore: CredentialStore {
     /// The Keychain service name items are stored under.
     let service: String
 
-    init(service: String = Bundle.main.bundleIdentifier ?? "dev.heaths.ForgeInbox") {
-        self.service = service
+    /// Whether items sync to the user's other devices.
+    let isSynced: Bool
+
+    /// Creates a store that syncs.
+    init(service: String = defaultService) {
+        self.init(service: service, isSynced: true)
     }
+
+    private init(service: String, isSynced: Bool) {
+        self.service = service
+        self.isSynced = isSynced
+    }
+
+    /// Creates a store for secrets that only work on this device.
+    ///
+    /// Its items have their own service name, so an account can't confuse one with a synced token.
+    static func thisDevice(service: String = defaultService) -> KeychainCredentialStore {
+        KeychainCredentialStore(service: service + ".device", isSynced: false)
+    }
+
+    private static let defaultService = Bundle.main.bundleIdentifier ?? "dev.heaths.ForgeInbox"
 
     func token(for accountID: UUID) throws -> String? {
         var query = matchQuery(for: accountID)
@@ -42,12 +61,12 @@ nonisolated struct KeychainCredentialStore: CredentialStore {
         attributes[kSecValueData as String] = Data(token.utf8)
         attributes[kSecAttrLabel as String] = "Forge Inbox account token"
         // Polling runs in the background, so the token must be readable whenever the Mac
-        // has been unlocked once. "ThisDeviceOnly" classes can't sync, so they're out.
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // has been unlocked once. "ThisDeviceOnly" classes can't sync.
+        attributes[kSecAttrAccessible as String] = isSynced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
-        var synced = Self.query(attributes, dataProtection: true)
-        synced[kSecAttrSynchronizable as String] = true
-        var status = SecItemAdd(synced as CFDictionary, nil)
+        var protected = Self.query(attributes, dataProtection: true)
+        protected[kSecAttrSynchronizable as String] = isSynced
+        var status = SecItemAdd(protected as CFDictionary, nil)
 
         if status == errSecMissingEntitlement {
             status = SecItemAdd(Self.query(attributes, dataProtection: false) as CFDictionary, nil)

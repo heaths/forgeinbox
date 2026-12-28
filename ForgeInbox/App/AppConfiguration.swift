@@ -30,6 +30,14 @@ enum AppConfiguration {
     /// The application is registered on codeberg.org the same way as ``giteaComClientID``. Forgejo doesn't implement OAuth scopes yet, so its tokens have full access.
     static let codebergClientID: String = "8f7b52d2-c8a4-4b5a-b47b-f0106638cb2d"
 
+    /// The client ID of browser sign-in for Tangled: the address of the published
+    /// `docs/oauth-client-metadata.json`. Changing it ends every session.
+    static let tangledClientID: String = "https://forgeinbox.heaths.dev/oauth-client-metadata.json"
+
+    /// Where the browser returns after Tangled sign-in. Its scheme must be the host of
+    /// ``tangledClientID`` in reverse order, and the client metadata must list it.
+    nonisolated static let tangledRedirectURI = URL(string: "dev.heaths.forgeinbox:/callback")!
+
     /// Where users report problems and ask for help.
     static let supportURL = URL(string: "https://github.com/heaths/forgeinbox/issues")!
 }

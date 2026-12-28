@@ -23,7 +23,8 @@ struct ForgeInboxApp: App {
         }
 
         // Wire the real services here; tests pass in-memory ones instead.
-        let accountStore = AccountStore(settings: CloudSettingsStore(), credentials: KeychainCredentialStore())
+        let accountStore = AccountStore(settings: CloudSettingsStore(), credentials: KeychainCredentialStore(),
+                                        deviceCredentials: KeychainCredentialStore.thisDevice())
         _accountStore = State(initialValue: accountStore)
         let inbox = InboxStore(accounts: accountStore)
         _inbox = State(initialValue: inbox)

@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TangledKit
 @testable import ForgeInbox
 
 /// Stands in for a user's PDS and Tangled's services, and records what was asked of them.
@@ -39,6 +40,19 @@ nonisolated struct FakeTangled: Sendable {
         /// Notifications that can't be marked read.
         var stuck: Set<String> = []
 
+        /// The browser session's current tokens; using any other ends it, as real servers do.
+        var oauthAccess: String?
+        var oauthRefresh: String?
+        /// Access tokens of other sessions that also work.
+        var otherAccess: Set<String> = []
+        /// Runs while the server handles a refresh.
+        var onRefresh: (@Sendable () -> Void)?
+        /// The DID the authorization server says signed in.
+        var oauthSubject = FakeTangled.did
+        var supportsOAuth = true
+        /// The `state` of the latest pushed authorization request.
+        var oauthState = ""
+
         var issued = 0
         var seen: [String] = []
         /// The methods requested, without their namespaces, and the hosts they went to.
@@ -71,6 +85,8 @@ nonisolated struct FakeTangled: Sendable {
         let url = request.url!
         let method = String(url.lastPathComponent.split(separator: ".").last ?? "")
         let bearer = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "") ?? ""
+        let form = URLComponents(string: "?" + String(decoding: request.httpBody ?? Data(), as: UTF8.self))?.queryItems ?? []
+        let field = { (name: String) in form.first { $0.name == name }?.value }
         let body = (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any] ?? [:]
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         state.hosts.insert(url.host() ?? "")
@@ -83,6 +99,42 @@ nonisolated struct FakeTangled: Sendable {
         }
         state.requests.append(method)
         switch method {
+        case "oauth-protected-resource":
+            return state.supportsOAuth ? (200, #"{"authorization_servers":["https://auth.example.com"]}"#) : (404, "{}")
+        case "oauth-authorization-server":
+            return (200, """
+            {"issuer":"https://auth.example.com","authorization_endpoint":"https://auth.example.com/oauth/authorize",
+             "token_endpoint":"https://auth.example.com/oauth/token","revocation_endpoint":"https://auth.example.com/oauth/revoke",
+             "pushed_authorization_request_endpoint":"https://auth.example.com/oauth/par"}
+            """)
+        case "par":
+            state.oauthState = field("state") ?? ""
+            return (201, #"{"request_uri":"urn:request:1","expires_in":299}"#)
+        case "token":
+            if field("grant_type") == "refresh_token", field("refresh_token") != state.oauthRefresh {
+                state.oauthAccess = nil
+                state.oauthRefresh = nil
+                return (400, #"{"error":"invalid_grant"}"#)
+            }
+            if field("grant_type") == "refresh_token" { state.onRefresh?() }
+            state.issued += 1
+            state.oauthAccess = "access-\(state.issued)"
+            state.oauthRefresh = "refresh-\(state.issued)"
+            return (200, """
+            {"access_token":"access-\(state.issued)","refresh_token":"refresh-\(state.issued)","token_type":"DPoP","expires_in":3600,
+             "sub":"\(state.oauthSubject)","scope":"\(AuthorizationCodeFlow.notificationScopes.joined(separator: " "))"}
+            """)
+        case "revoke":
+            if field("token") == state.oauthRefresh {
+                state.oauthAccess = nil
+                state.oauthRefresh = nil
+            }
+            return (200, "")
+        case "getServiceAuth" where bearer.hasPrefix("DPoP "):
+            let access = String(bearer.dropFirst("DPoP ".count))
+            guard access == state.oauthAccess || state.otherAccess.contains(access) else { return (401, #"{"error":"invalid_token"}"#) }
+            state.issued += 1
+            return (200, #"{"token":"service-\#(state.issued)"}"#)
         case "createSession":
             state.passwordHosts.insert(url.host() ?? "")
             guard body["password"] as? String == state.appPassword else {
