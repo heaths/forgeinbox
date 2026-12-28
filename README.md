@@ -104,7 +104,7 @@ Choose **Gitea** for gitea.com or a self-hosted Gitea server, **Forgejo** for a 
 
 Neither server supports device sign-in, so Forge Inbox opens the server's authorization page in your browser and receives the result on a local `127.0.0.1` port. To create an application, open **Settings** > **Applications** (`/user/settings/applications`, for example [on gitea.com][gitea-com-applications] or [on Codeberg][codeberg-applications]) and, under **Manage OAuth2 applications**, enter any name and the redirect URI `http://127.0.0.1/`, which matches any port. Clear **Confidential client**; Forge Inbox doesn't need the secret. Enter the client ID in **Client ID** when you add the account. An administrator can register one instance-wide application at `/admin/applications`. See the [Gitea][gitea-oauth2-provider] and [Forgejo][forgejo-oauth2-provider] docs.
 
-Gitea 1.23 and later limit the token to the scopes Forge Inbox asks for: `read:notification`, `write:notification` and `read:user`. Forgejo, including Codeberg, doesn't implement OAuth scopes yet, so a token from browser sign-in can act fully on your behalf. Use an access token if you want narrower access.
+Gitea 1.23 and later, Forgejo and Codeberg limit the token to the scopes Forge Inbox asks for: `read:notification`, `write:notification` and `read:user`.
 
 #### Gitea and Forgejo access tokens
 
