@@ -351,7 +351,9 @@ private struct AccountRow: View {
     private var signInTitle: LocalizedStringKey { account.signInActionTitle }
 
     private var signInProblem: LocalizedStringKey {
-        account.oauthClientID == nil ? "Token expired or revoked" : "Sign-in expired"
+        guard account.oauthClientID != nil else { return "Token expired or revoked" }
+        // Its session isn't shared between Macs, so there may never have been one here.
+        return account.kind == .tangled ? "Sign in on this Mac" : "Sign-in expired"
     }
 }
 

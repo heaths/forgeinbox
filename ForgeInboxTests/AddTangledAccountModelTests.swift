@@ -1,4 +1,5 @@
 import Foundation
+import TangledKit
 import Testing
 @testable import ForgeInbox
 
@@ -9,6 +10,7 @@ struct AddTangledAccountModelTests {
 
     func submit(handle: String, password: String) async -> AddTangledAccountModel {
         let model = AddTangledAccountModel(accounts: accounts, session: tangled.session)
+        model.method = .appPassword
         model.handle = handle
         model.appPassword = password
         model.submit()
@@ -36,6 +38,7 @@ struct AddTangledAccountModelTests {
 
     @Test func needsBothFields() {
         let model = AddTangledAccountModel(accounts: accounts, session: tangled.session)
+        model.method = .appPassword
         #expect(!model.canSubmit)
         model.handle = "alice.tngl.sh"
         #expect(!model.canSubmit)
@@ -86,5 +89,102 @@ struct AddTangledAccountModelTests {
         // The handle changed since; the account is found by its DID.
         #expect(accounts.accounts.map(\.login) == ["alice.tngl.sh"])
         #expect(try accounts.credentials.token(for: existing.id) == "app-pass")
+    }
+
+    // MARK: - Browser
+
+    /// The redirect after the user approves.
+    func approve(_ url: URL, _ scheme: String) -> URL {
+        URL(string: "\(scheme):/callback?code=the-code&iss=https%3A%2F%2Fauth.example.com&state=\(tangled.current.oauthState)")!
+    }
+
+    func signInWithBrowser(reauthenticating account: Account? = nil,
+                           authenticate: @escaping @MainActor (URL, String) async throws -> URL) async -> AddTangledAccountModel {
+        let model = AddTangledAccountModel(reauthenticating: account, accounts: accounts, session: tangled.session, authenticate: authenticate)
+        if account == nil { model.handle = "alice.tngl.sh" }
+        #expect(model.usesBrowser)
+        model.submit()
+        await model.waitForSubmission()
+        return model
+    }
+
+    @Test func browserSignInKeepsTheSessionOnThisMac() async throws {
+        var opened: [URL] = []
+        let model = await signInWithBrowser { url, scheme in
+            opened.append(url)
+            #expect(scheme == "dev.heaths.forgeinbox")
+            return approve(url, scheme)
+        }
+
+        let account = try #require(model.finishedAccount, "\(model.errorMessage ?? "none")")
+        #expect(opened.map { $0.host() } == ["auth.example.com"])
+        #expect(account.oauthClientID == "https://forgeinbox.heaths.dev/oauth-client-metadata.json")
+        #expect(account.userID == FakeTangled.did)
+        #expect(try accounts.credentials.token(for: account.id) == nil)
+        let stored = try #require(try accounts.deviceCredentials.token(for: account.id))
+        #expect(try OAuthSession(storageString: stored).refreshToken == tangled.current.oauthRefresh)
+        #expect(tangled.count("createSession") == 0)
+        #expect(tangled.count("revoke") == 0)
+    }
+
+    @Test func switchingMethodReplacesTheOldCredential() async throws {
+        let first = try #require(await submit(handle: "alice.tngl.sh", password: "app-pass").finishedAccount)
+
+        let second = try #require(await signInWithBrowser(authenticate: approve).finishedAccount)
+        #expect(second.id == first.id)
+        #expect(try accounts.credentials.token(for: first.id) == nil)
+
+        let third = try #require(await submit(handle: "alice.tngl.sh", password: "app-pass").finishedAccount)
+        #expect(third.oauthClientID == nil)
+        #expect(try accounts.deviceCredentials.token(for: first.id) == nil)
+    }
+
+    @Test func closingTheBrowserPageIsNotAnError() async {
+        let model = await signInWithBrowser { _, _ in throw CancellationError() }
+
+        #expect(model.phase == .editing)
+        #expect(model.errorMessage == nil)
+        #expect(accounts.accounts.isEmpty)
+    }
+
+    @Test func rejectsAForgedRedirect() async {
+        let model = await signInWithBrowser { _, scheme in
+            URL(string: "\(scheme):/callback?code=x&iss=https%3A%2F%2Fauth.example.com&state=other")!
+        }
+
+        #expect(model.errorMessage == "The browser returned an unexpected sign-in response. Try again.")
+        #expect(tangled.count("token") == 0)
+    }
+
+    @Test func rejectsADifferentUser() async {
+        tangled.update { $0.oauthSubject = FakeTangled.owner }
+
+        let model = await signInWithBrowser(authenticate: approve)
+
+        #expect(model.errorMessage != nil)
+        #expect(accounts.accounts.isEmpty)
+    }
+
+    @Test func suggestsAnAppPasswordWithoutServerSupport() async {
+        tangled.update { $0.supportsOAuth = false }
+
+        let model = await signInWithBrowser(authenticate: approve)
+
+        #expect(model.errorMessage == "This server doesn't support browser sign-in. Use an app password.")
+    }
+
+    @Test func endsASessionItCannotSave() async throws {
+        let device = InMemoryCredentialStore()
+        device.failsToSave = true
+        let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore(), deviceCredentials: device)
+        let model = AddTangledAccountModel(accounts: accounts, session: tangled.session, authenticate: approve)
+        model.handle = "alice.tngl.sh"
+
+        model.submit()
+        await model.waitForSubmission()
+
+        #expect(model.errorMessage != nil)
+        #expect(accounts.accounts.isEmpty)
+        #expect(tangled.current.oauthRefresh == nil)
     }
 }

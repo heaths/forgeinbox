@@ -22,6 +22,8 @@ protocol SignInModel: AnyObject, Observable {
     /// The authorization page open in the browser while waiting for its redirect, for flows
     /// without a code to enter.
     var pendingBrowserURL: URL? { get }
+    /// Whether the system opened the browser and will bring the user back, with nothing to reopen.
+    var isWaitingForBrowser: Bool { get }
     /// The saved account once sign-in finishes.
     var finishedAccount: Account? { get }
     func submit()
@@ -55,6 +57,7 @@ nonisolated struct AccountMismatchError: LocalizedError {
 
 extension SignInModel {
     var pendingBrowserURL: URL? { nil }
+    var isWaitingForBrowser: Bool { false }
 }
 
 extension AddGitHubAccountModel: SignInModel {
@@ -113,10 +116,10 @@ extension AddGiteaAccountModel: SignInModel {
 }
 
 extension AddTangledAccountModel: SignInModel {
-    // TODO(Tangled OAuth): True when the account signed in with OAuth.
-    var usesBrowser: Bool { false }
+    var usesBrowser: Bool { method == .browser }
     var isEditing: Bool { phase == .editing }
     var isWorking: Bool { phase == .verifying }
+    var isWaitingForBrowser: Bool { phase == .waitingForBrowser }
     var pendingCode: PendingDeviceCode? { nil }
     // Where app passwords are created depends on the account's server.
     var newTokenURL: URL? { nil }

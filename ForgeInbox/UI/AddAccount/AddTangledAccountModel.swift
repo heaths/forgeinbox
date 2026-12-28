@@ -3,24 +3,30 @@ import Observation
 import os
 import TangledKit
 
-/// Signs in to Tangled with an ATProto handle and app password, and saves the account.
+/// Signs in to Tangled with an ATProto handle, and saves the account.
 ///
-/// Any ATProto account works, including Bluesky ones. The password only goes to the server that
-/// hosts the account, never to Tangled.
-// TODO(Tangled OAuth): Add a browser method with TangledKit's `AuthorizationCodeFlow` and
-// `ASWebAuthenticationSession`, since the spec allows loopback redirects only for development.
-// Save the client ID (the URL of docs/oauth-client-metadata.json) in `Account.oauthClientID`,
-// where `nil` means an app password.
+/// Any ATProto account works, including Bluesky ones. Browser sign-in only allows Tangled's
+/// notification methods, but its session stays on this Mac and lasts at most two weeks. An app
+/// password allows more, syncs and doesn't expire; it only goes to the server that hosts the
+/// account, never to Tangled.
 @Observable
 final class AddTangledAccountModel {
+    enum Method: Hashable {
+        /// OAuth in the user's browser.
+        case browser
+        case appPassword
+    }
+
     enum Phase: Equatable {
         case editing
+        case waitingForBrowser
         case verifying
         case finished(Account)
     }
 
     /// The handle as typed. Unused when signing in again, which goes by the account's DID.
     var handle = ""
+    var method: Method
     var appPassword = ""
 
     private(set) var phase: Phase = .editing
@@ -31,19 +37,30 @@ final class AddTangledAccountModel {
 
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let authenticate: @MainActor (_ url: URL, _ callbackScheme: String) async throws -> URL
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// - Parameters:
-    ///   - account: The account whose app password to replace, or `nil` to add one.
+    ///   - account: The account to sign in to again the same way, or `nil` to add one.
     ///   - session: The session sign-in uses; tests pass a stubbed one.
-    init(reauthenticating account: Account? = nil, accounts: AccountStore, session: URLSession = NetworkSessions.api) {
+    ///   - authenticate: Opens the authorization page and returns the redirect; tests pass a fake.
+    init(
+        reauthenticating account: Account? = nil,
+        accounts: AccountStore,
+        session: URLSession = NetworkSessions.api,
+        authenticate: @escaping @MainActor (_ url: URL, _ callbackScheme: String) async throws -> URL = {
+            try await WebAuthenticator.authenticate(url: $0, callbackScheme: $1)
+        }
+    ) {
         existing = account
+        method = account.map { $0.oauthClientID == nil ? .appPassword : .browser } ?? .browser
+        self.authenticate = authenticate
         self.accounts = accounts
         self.session = session
     }
 
     var canSubmit: Bool {
-        phase == .editing && !trimmedPassword.isEmpty
+        phase == .editing && (method == .browser || !trimmedPassword.isEmpty)
             && (existing != nil || !handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
@@ -51,7 +68,7 @@ final class AddTangledAccountModel {
         appPassword.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Checks the handle and app password, then saves the account.
+    /// Starts sign-in with the chosen method.
     func submit() {
         guard canSubmit else { return }
         errorMessage = nil
@@ -63,24 +80,31 @@ final class AddTangledAccountModel {
             return
         }
 
+        let password = method == .appPassword ? trimmedPassword : nil
+        let methodName = password == nil ? "browser" : "app password"
         if let existing {
-            Logger.UI.auth.info("Signing in again to account \(existing.id, privacy: .public) with app password")
+            Logger.UI.auth.info("Signing in again to account \(existing.id, privacy: .public) with \(methodName, privacy: .public)")
         } else {
-            Logger.UI.auth.info("Adding tangled account with app password")
+            Logger.UI.auth.info("Adding tangled account with \(methodName, privacy: .public)")
         }
-        let password = trimmedPassword
         phase = .verifying
         task = Task {
             do {
                 try await OSSignposter.auth.withInterval("Sign in", account: existing?.id, outcome: { "Authentication complete" }) {
                     try await signIn(handle: parsed, password: password)
                 }
-            } catch is CancellationError {
-                Logger.UI.auth.info("Sign-in cancelled")
-                phase = .editing
             } catch {
-                // cancel() already returned to editing; the interrupted request isn't worth showing.
-                guard !Task.isCancelled else { return }
+                // cancel() already returned to editing, and another sign-in may have started since.
+                guard !Task.isCancelled else {
+                    Logger.UI.auth.info("Sign-in cancelled")
+                    return
+                }
+                if error is CancellationError {
+                    // The user closed the browser page.
+                    Logger.UI.auth.info("Sign-in cancelled in the browser")
+                    phase = .editing
+                    return
+                }
                 Logger.Network.auth.error("Sign-in failed: \(error.logDescription, privacy: .public) \(error.localizedDescription, privacy: .private)")
                 errorMessage = error.localizedDescription
                 phase = .editing
@@ -102,7 +126,8 @@ final class AddTangledAccountModel {
 
     // MARK: - Steps
 
-    private func signIn(handle: Handle?, password: String) async throws {
+    /// - Parameter password: The app password, or `nil` to use the browser.
+    private func signIn(handle: Handle?, password: String?) async throws {
         let resolver = IdentityResolver(session: session)
         let identity: Identity
         if let did = existing?.userID {
@@ -113,16 +138,57 @@ final class AddTangledAccountModel {
             throw TangledError.accountNotFound
         }
 
-        try await OSSignposter.auth.withInterval("Verify token", account: existing?.id, outcome: { "Token verified" }) {
-            try await verify(password, for: identity)
+        var account = Account(kind: .tangled, baseURL: TangledClient.webURL,
+                              login: identity.handle?.value ?? existing?.login ?? identity.did, userID: identity.did)
+        let saved: Account
+        if let password {
+            try await OSSignposter.auth.withInterval("Verify token", account: existing?.id, outcome: { "Token verified" }) {
+                try await verify(password, for: identity)
+            }
+            try Task.checkCancellation()
+            saved = try accounts.add(account, token: StoredToken(accessToken: password).storageString)
+        } else {
+            // Signing in again keeps the client ID, like other forges.
+            let clientID = existing?.oauthClientID ?? AppConfiguration.tangledClientID
+            account.oauthClientID = clientID
+            saved = try await signInWithBrowser(identity: identity, account: account, clientID: clientID)
+        }
+        Logger.Network.auth.notice("Authentication complete for account \(saved.id, privacy: .public)")
+        phase = .finished(saved)
+    }
+
+    /// Has the user approve the app in the browser, checks the session and saves the account.
+    private func signInWithBrowser(identity: Identity, account: Account, clientID: String) async throws -> Account {
+        let redirectURI = AppConfiguration.tangledRedirectURI
+        let nonces = DPoPNonces()
+        let flow = AuthorizationCodeFlow(clientID: clientID, redirectURI: redirectURI, session: session, nonces: nonces)
+        let authorization = try await flow.makeAuthorization(for: identity)
+        try Task.checkCancellation()
+
+        phase = .waitingForBrowser
+        let callback = try await OSSignposter.auth.withInterval("Wait for authorization", account: existing?.id, outcome: { _ in "Authorized" }) {
+            try await authenticate(authorization.url, redirectURI.scheme ?? "")
         }
         try Task.checkCancellation()
 
-        let account = Account(kind: .tangled, baseURL: TangledClient.webURL,
-                              login: identity.handle?.value ?? existing?.login ?? identity.did, userID: identity.did)
-        let saved = try accounts.add(account, token: StoredToken(accessToken: password).storageString)
-        Logger.Network.auth.notice("Authentication complete for account \(saved.id, privacy: .public)")
-        phase = .finished(saved)
+        phase = .verifying
+        let oauthSession = try await OSSignposter.auth.withInterval("Exchange code", account: existing?.id, outcome: { _ in "Received token" }) {
+            try await flow.exchange(callbackURL: callback, authorization: authorization)
+        }
+        do {
+            try await OSSignposter.auth.withInterval("Verify token", account: existing?.id, outcome: { "Token verified" }) {
+                let client = PDSClient(baseURL: identity.pdsURL, session: session)
+                for method in NotificationMethod.allCases {
+                    _ = try await client.serviceToken(for: method, authorizer: DPoPAuthorizer(oauthSession, nonces: nonces))
+                }
+            }
+            try Task.checkCancellation()
+            return try accounts.add(account, token: oauthSession.storageString(), onThisDeviceOnly: true)
+        } catch {
+            // Its own task, so the session is ended even if the user cancelled.
+            await Task { try? await flow.revoke(oauthSession) }.value
+            throw error
+        }
     }
 
     /// Signs in, checks that the server issues tokens for Tangled, and ends the session. The

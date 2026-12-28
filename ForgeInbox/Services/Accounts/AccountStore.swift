@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// The user's accounts, synced across Macs, with their tokens in the Keychain.
 @Observable
@@ -10,14 +11,19 @@ final class AccountStore {
     /// Where tokens live.
     @ObservationIgnored let credentials: any CredentialStore
 
+    /// Where sessions that only work on this Mac live. Never synced.
+    @ObservationIgnored let deviceCredentials: any CredentialStore
+
     @ObservationIgnored private let settings: any SyncedSettingsStore
     @ObservationIgnored private var observer: Task<Void, Never>?
 
     static let accountsKey = "accounts"
 
-    init(settings: any SyncedSettingsStore, credentials: any CredentialStore) {
+    /// Creates a store. Tests and previews can leave out `deviceCredentials` to keep them in memory.
+    init(settings: any SyncedSettingsStore, credentials: any CredentialStore, deviceCredentials: any CredentialStore = InMemoryCredentialStore()) {
         self.settings = settings
         self.credentials = credentials
+        self.deviceCredentials = deviceCredentials
         accounts = load()
 
         // [weak self] avoids keeping the store alive just because this loop is waiting.
@@ -34,9 +40,16 @@ final class AccountStore {
     func apply(_ change: SyncedSettingsChange) {
         switch change {
         case .server, .accountChange:
+            let previous = accounts
             // Another Mac added or removed an account; if a new iCloud account has none,
             // loading seeds it with this Mac's.
             accounts = load()
+            // The other Mac couldn't remove a session kept only here.
+            if case .server = change {
+                for account in previous where !accounts.contains(where: { $0.id == account.id }) {
+                    try? deviceCredentials.removeToken(for: account.id)
+                }
+            }
         case .initialSync:
             // iCloud discards what this Mac wrote before its first download, so add back
             // accounts only this Mac had, such as those added before syncing worked.
@@ -52,9 +65,10 @@ final class AccountStore {
     /// Adds an account and stores its token.
     ///
     /// If the same user on the same host is already added, it's updated in place and keeps its ID.
+    /// - Parameter onThisDeviceOnly: Whether `token` only works on this Mac and mustn't sync.
     /// - Returns: The account as stored.
     @discardableResult
-    func add(_ account: Account, token: String) throws -> Account {
+    func add(_ account: Account, token: String, onThisDeviceOnly: Bool = false) throws -> Account {
         var stored = account
         var updated = accounts
         if let index = updated.firstIndex(where: { $0.isSameUser(as: account) }) {
@@ -66,15 +80,23 @@ final class AccountStore {
         }
 
         // Save the token first so a synced account never points at a token that failed to save.
-        try credentials.setToken(token, for: stored.id)
+        let (used, unused) = onThisDeviceOnly ? (deviceCredentials, credentials) : (credentials, deviceCredentials)
+        try used.setToken(token, for: stored.id)
         accounts = updated
         save()
+
+        // Left by an earlier sign-in with the other method, such as an app password.
+        do {
+            try unused.removeToken(for: stored.id)
+        } catch {
+            Logger.UI.auth.error("Couldn't remove the replaced credential of account \(stored.id, privacy: .public): \(error.logDescription, privacy: .public)")
+        }
         return stored
     }
 
     /// Removes an account and its token on every Mac.
     func remove(_ id: Account.ID) throws {
-        try credentials.removeToken(for: id)
+        try removeCredentials(for: id)
         accounts.removeAll { $0.id == id }
         save()
     }
@@ -82,10 +104,15 @@ final class AccountStore {
     /// Removes every account and token.
     func removeAll() throws {
         for account in accounts {
-            try credentials.removeToken(for: account.id)
+            try removeCredentials(for: account.id)
         }
         accounts = []
         save()
+    }
+
+    private func removeCredentials(for id: Account.ID) throws {
+        try credentials.removeToken(for: id)
+        try deviceCredentials.removeToken(for: id)
     }
 
     // MARK: - Persistence

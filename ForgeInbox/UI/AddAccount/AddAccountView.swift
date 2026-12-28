@@ -239,13 +239,20 @@ struct DeviceCodeView: View {
             } label: {
                 Text("Copy Code and Open \(serviceName)", comment: "Button; the argument is a service name, e.g. \"Copy Code and Open GitHub\"")
             }
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Waiting for authorization…")
-                    .foregroundStyle(.secondary)
-            }
+            WaitingForAuthorizationLabel()
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Shows that sign-in continues in the browser.
+struct WaitingForAuthorizationLabel: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text("Waiting for authorization…")
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -265,11 +272,7 @@ struct BrowserAuthorizationView: View {
             } label: {
                 Text("Open \(serviceName) Again", comment: "Button; the argument is a service name, e.g. \"Open Codeberg Again\"")
             }
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Waiting for authorization…")
-                    .foregroundStyle(.secondary)
-            }
+            WaitingForAuthorizationLabel()
         }
         .frame(maxWidth: .infinity)
     }
@@ -538,8 +541,8 @@ private struct AddGitLabAccountForm: View {
     }
 }
 
-/// Adds a Tangled account with an ATProto handle and an app password.
-private struct AddTangledAccountForm: View {
+/// Adds a Tangled account with an ATProto handle and browser sign-in or an app password.
+struct AddTangledAccountForm: View {
     @Bindable var model: AddTangledAccountModel
     @Binding var service: ForgeKind
     let onCancel: () -> Void
@@ -551,7 +554,6 @@ private struct AddTangledAccountForm: View {
                     ServicePicker(service: $service)
                 }
 
-                // TODO(Tangled OAuth): Add the Browser/Token picker the other forms have.
                 Section {
                     TextField("Handle", text: $model.handle, prompt: Text(verbatim: "alice.tngl.sh"))
                         .autocorrectionDisabled()
@@ -560,10 +562,27 @@ private struct AddTangledAccountForm: View {
                     Text("Your ATProto handle, which includes Bluesky (alice.bsky.social) and Tangled (alice.tngl.sh) accounts.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    AppPasswordField(password: $model.appPassword)
-                    AppPasswordField.help
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Picker("Sign in with", selection: $model.method) {
+                        Text("Browser", comment: "Sign-in method: authorize in a web browser.").tag(AddTangledAccountModel.Method.browser)
+                        Text("App password").tag(AddTangledAccountModel.Method.appPassword)
+                    }
+                    .pickerStyle(.segmented)
+                    switch model.method {
+                    case .browser:
+                        Text("You'll approve Forge Inbox in your browser.")
+                            .foregroundStyle(.secondary)
+                        Self.browserHelp
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    case .appPassword:
+                        AppPasswordField(password: $model.appPassword)
+                        AppPasswordField.help
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 if let errorMessage = model.errorMessage {
@@ -576,9 +595,24 @@ private struct AddTangledAccountForm: View {
             .formStyle(.grouped)
             .disabled(model.phase != .editing)
 
+            if model.phase == .waitingForBrowser {
+                WaitingForAuthorizationLabel()
+            }
+
             buttons
                 .padding(20)
         }
+    }
+
+    /// Says what browser sign-in allows and how long it lasts.
+    static var browserHelp: Text {
+        Text("Forge Inbox can only read your Tangled notifications and mark them read. This works on this Mac only, and you'll need to sign in again at least every two weeks.")
+    }
+
+    /// A tooltip saying what's needed before the account can be added, or none when it can be.
+    private var disabledReason: Text {
+        if model.canSubmit { return Text(verbatim: "") }
+        return model.method == .browser ? Text("Enter your handle first.") : Text("Enter your handle and app password first.")
     }
 
     private var buttons: some View {
@@ -595,12 +629,12 @@ private struct AddTangledAccountForm: View {
                 }
             }
             .keyboardShortcut(.cancelAction)
-            Button("Add Account") {
+            Button(model.method == .browser ? "Sign In" : "Add Account") {
                 model.submit()
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSubmit)
-            .help(model.canSubmit ? Text(verbatim: "") : Text("Enter your handle and app password first."))
+            .help(disabledReason)
         }
     }
 }
@@ -645,10 +679,25 @@ struct AppPasswordField: View {
         .frame(width: 460, height: 420)
 }
 
+#Preview("Tangled App Password") {
+    let model = AddTangledAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
+    model.method = .appPassword
+    return AddTangledAccountForm(model: model, service: .constant(.tangled)) {}
+        .frame(width: 460, height: 420)
+}
+
 #Preview("Sign In Again") {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     SignInView(account: Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1", oauthClientID: "app"),
                 accountStore: accounts)
+        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+}
+
+#Preview("Sign In Again (Tangled)") {
+    let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    SignInView(account: Account(kind: .tangled, baseURL: URL(string: "https://tangled.org")!, login: "alice.tngl.sh", userID: "did:plc:alice",
+                                oauthClientID: AppConfiguration.tangledClientID),
+               accountStore: accounts)
         .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
 }
 

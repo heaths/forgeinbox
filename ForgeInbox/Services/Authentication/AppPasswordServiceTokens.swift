@@ -5,9 +5,6 @@ import TangledKit
 /// Hands out tokens for Tangled's notification service, however the account signed in.
 ///
 /// ``TangledAdapter`` only knows this protocol, so it doesn't care about passwords or sessions.
-// TODO(Tangled OAuth): Add a conforming type that holds an OAuth session. That session is bound to
-// a key on this device, so it must not go in the synced Keychain item, and it lasts at most two
-// weeks for a public client: report that sign-in is required when it ends.
 nonisolated protocol ServiceTokenProviding: Sendable {
     /// Returns a token for `method`, reusing one that hasn't expired.
     func token(for method: NotificationMethod) async throws -> ServiceToken

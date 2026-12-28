@@ -41,6 +41,20 @@ struct AccountStoreTests {
         #expect(try credentials.token(for: saved.id) == nil)
     }
 
+    @Test func deviceOnlyTokenNeverSyncs() throws {
+        let device = InMemoryCredentialStore()
+        let store = AccountStore(settings: settings, credentials: credentials, deviceCredentials: device)
+
+        let saved = try store.add(account, token: "session", onThisDeviceOnly: true)
+        #expect(try credentials.token(for: saved.id) == nil)
+        #expect(try device.token(for: saved.id) == "session")
+
+        // Removing the account on another Mac can't reach this Mac's session, so this Mac does it.
+        settings.set(try JSONEncoder().encode([Account]()), forKey: AccountStore.accountsKey)
+        store.apply(.server)
+        #expect(try device.token(for: saved.id) == nil)
+    }
+
     @Test func failedTokenSaveDoesNotAddAccount() {
         credentials.failsToSave = true
         let store = AccountStore(settings: settings, credentials: credentials)

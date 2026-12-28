@@ -250,4 +250,28 @@ struct TangledInboxStoreTests {
         #expect(store.accountErrors[account.id]?.requiresSignIn == true)
         #expect(tangled.count("createSession") == 2)
     }
+
+    @Test func followsAChangeOfSignInMethod() async throws {
+        let tangled = FakeTangled()
+        tangled.update { $0.entries = [.init(uri: "a", issue: FakeTangled.ticket(7))]; $0.oauthAccess = "access"; $0.oauthRefresh = "refresh" }
+        let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+        var account = Account(kind: .tangled, baseURL: TangledClient.webURL, login: "alice.tngl.sh", userID: FakeTangled.did)
+        try accounts.add(account, token: "app-pass")
+        let store = InboxStore(accounts: accounts, defaults: UserDefaults(suiteName: UUID().uuidString)!, session: tangled.session)
+        await store.refresh()
+        #expect(tangled.count("createSession") == 1)
+
+        // Added again with the browser, without the store being told.
+        account.oauthClientID = AppConfiguration.tangledClientID
+        let session = OAuthSession(did: FakeTangled.did, issuer: URL(string: "https://auth.example.com")!, accessToken: "access", refreshToken: "refresh",
+                                   expiresAt: .now.addingTimeInterval(3600), scopes: AuthorizationCodeFlow.notificationScopes, key: DPoPKey())
+        try accounts.add(account, token: session.storageString(), onThisDeviceOnly: true)
+        tangled.update { $0.sessionsValid = false }
+        await store.refresh()
+
+        #expect(store.accountErrors.isEmpty)
+        #expect(store.items.count == 1)
+        #expect(tangled.count("createSession") == 1)
+        #expect(tangled.count("getServiceAuth") == 2)
+    }
 }

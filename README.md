@@ -114,7 +114,12 @@ Open **Settings** > **Applications** and, under **Generate new token**, give **n
 
 Forge Inbox shows your unread [Tangled] notifications for issues, pull requests, mentions and invitations, but not stars or follows. Marking an item read marks its notifications read on Tangled. Tangled's notification API isn't documented yet, so a change on their side may stop this from working until Forge Inbox is updated.
 
-Choose **Tangled** and enter your full ATProto handle, which can be from Tangled (`alice.tngl.sh`), Bluesky (`alice.bsky.social`) or any other ATProto provider, and an [app password](#tangled-app-passwords). Browser sign-in isn't supported yet.
+Choose **Tangled** and enter your full ATProto handle, which can be from Tangled (`alice.tngl.sh`), Bluesky (`alice.bsky.social`) or any other ATProto provider. Then sign in with your browser or an [app password](#tangled-app-passwords):
+
+- **Browser** only lets Forge Inbox read your Tangled notifications and mark them read. ATProto limits how long this lasts, so you'll need to sign in again at least every two weeks, and separately on each Mac.
+- **App password** allows more access, but doesn't expire and syncs between your Macs through iCloud Keychain.
+
+To switch, add the account again with the other method.
 
 #### Tangled app passwords
 
