@@ -4,11 +4,19 @@ import Foundation
 ///
 /// Every authenticated PDS request goes through this, so how it's authorized can change without
 /// touching the callers.
-// TODO(Tangled OAuth): Add a DPoP authorizer that signs each request with the session's key and
-// retries once with the nonce the server sends back.
 public protocol RequestAuthorizer: Sendable {
     /// Adds credentials to `request`.
     func authorize(_ request: inout URLRequest) async throws
+
+    /// Reads what the server sent back, and returns whether to authorize the request again and
+    /// send it once more.
+    ///
+    /// - Parameter error: The error code in the response's body, if any.
+    func shouldRetry(after response: HTTPURLResponse, error: String?) -> Bool
+}
+
+extension RequestAuthorizer {
+    public func shouldRetry(after response: HTTPURLResponse, error: String?) -> Bool { false }
 }
 
 /// Sends a session's access token as a bearer token.
@@ -91,13 +99,12 @@ public struct PDSClient: Sendable {
     ) async throws -> ServiceToken {
         struct Body: Decodable, Sendable { let token: String }
         let expiresAt = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970 + TimeInterval(lifetime.components.seconds)).rounded(.down))
-        var request = XRPC.request("com.atproto.server.getServiceAuth", at: baseURL, query: [
+        let request = XRPC.request("com.atproto.server.getServiceAuth", at: baseURL, query: [
             URLQueryItem(name: "aud", value: TangledClient.notificationsAudience),
             URLQueryItem(name: "lxm", value: method.rawValue),
             URLQueryItem(name: "exp", value: String(Int(expiresAt.timeIntervalSince1970))),
         ])
-        try await authorizer.authorize(&request)
-        return ServiceToken(try await xrpc.send(request, as: Body.self).value.token, expiresAt: expiresAt)
+        return ServiceToken(try await xrpc.send(request, as: Body.self, authorizer: authorizer).value.token, expiresAt: expiresAt)
     }
 
     private struct SessionBody: Decodable, Sendable {

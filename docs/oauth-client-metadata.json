@@ -1,0 +1,12 @@
+{
+  "client_id": "https://forgeinbox.heaths.dev/oauth-client-metadata.json",
+  "client_name": "Forge Inbox",
+  "client_uri": "https://forgeinbox.heaths.dev/",
+  "application_type": "native",
+  "redirect_uris": ["dev.heaths.forgeinbox:/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "atproto rpc:org.tangled.temp.notification.listNotifications?aud=did:web:notifs.tangled.network%23tangled_deliberi rpc:org.tangled.temp.notification.updateSeen?aud=did:web:notifs.tangled.network%23tangled_deliberi",
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}

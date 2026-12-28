@@ -11,11 +11,15 @@ import Foundation
 // └──────────────────────────────────────────────────────────────────────────────────────────┘
 
 /// The notification methods this Kit calls. A service token works for one method only.
-// TODO(Tangled OAuth): Request an `rpc:` scope for each of these, which is much narrower than an
-// app password's access.
 public enum NotificationMethod: String, Sendable, Hashable, CaseIterable {
     case listNotifications = "org.tangled.temp.notification.listNotifications"
     case updateSeen = "org.tangled.temp.notification.updateSeen"
+
+    /// The OAuth scope that allows getting a service token for this method and nothing else.
+    public var scope: String {
+        // "#" is reserved in scopes, so it's percent-encoded.
+        "rpc:\(rawValue)?aud=\(TangledClient.notificationsAudience.replacingOccurrences(of: "#", with: "%23"))"
+    }
 }
 
 /// A client for Tangled's notifications and the public API that describes what they're about.

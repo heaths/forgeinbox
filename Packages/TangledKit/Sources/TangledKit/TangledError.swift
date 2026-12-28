@@ -22,6 +22,43 @@ public enum TangledError: Error, Sendable {
 
     /// Any other unsuccessful status. `message` is the server's error message, when given.
     case unexpectedStatus(ResponseMetadata, message: String?)
+
+    /// Browser sign-in or an OAuth session's refresh failed. See ``OAuthError``.
+    case oauth(OAuthError)
+}
+
+/// Errors from OAuth sign-in and refresh.
+public enum OAuthError: String, Error, Sendable {
+    /// The user declined to authorize the app.
+    case accessDenied = "access_denied"
+
+    /// The authorization code or refresh token was already used, expired or was revoked, or the
+    /// session reached the longest the server allows.
+    case invalidGrant = "invalid_grant"
+
+    /// The server doesn't know the requested scopes, as with older PDS software.
+    case invalidScope = "invalid_scope"
+
+    /// The server has no usable ATProto OAuth support.
+    case unsupportedServer = "unsupported_server"
+
+    /// The browser came back with another `state` or issuer than expected, or without a code.
+    case invalidCallback = "invalid_callback"
+
+    /// The server returned an error this version doesn't know.
+    case unknown
+}
+
+extension OAuthError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .accessDenied: String(localized: "Authorization was declined.", bundle: .module)
+        case .invalidGrant: String(localized: "The server no longer accepts this sign-in. Sign in again.", bundle: .module)
+        case .invalidScope, .unsupportedServer: String(localized: "This server doesn't support browser sign-in. Use an app password.", bundle: .module)
+        case .invalidCallback: String(localized: "The browser returned an unexpected sign-in response. Try again.", bundle: .module)
+        case .unknown: String(localized: "Sign-in failed for an unknown reason.", bundle: .module)
+        }
+    }
 }
 
 extension TangledError: LocalizedError {
@@ -42,6 +79,8 @@ extension TangledError: LocalizedError {
                 String(localized: "The server returned \(metadata.statusCode): \($0)", bundle: .module,
                        comment: "An HTTP status code and the server's error message, e.g. \"The server returned 404: Not Found\".")
             } ?? String(localized: "The server returned status \(metadata.statusCode).", bundle: .module, comment: "The argument is an HTTP status code.")
+        case .oauth(let error):
+            error.errorDescription
         }
     }
 }

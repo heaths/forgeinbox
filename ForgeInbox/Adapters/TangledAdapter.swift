@@ -323,7 +323,7 @@ extension TangledError: RetryAfterProviding {
         switch self {
         case .unauthorized(let metadata), .forbidden(let metadata, _), .rateLimited(let metadata), .unexpectedStatus(let metadata, _):
             metadata.retryAfter
-        case .invalidResponse, .accountNotFound, .mainPassword:
+        case .invalidResponse, .accountNotFound, .mainPassword, .oauth:
             nil
         }
     }
@@ -332,7 +332,7 @@ extension TangledError: RetryAfterProviding {
 extension TangledError: SignInRequiring {
     public var requiresSignIn: Bool {
         switch self {
-        case .unauthorized, .mainPassword: true
+        case .unauthorized, .mainPassword, .oauth(.invalidGrant): true
         default: false
         }
     }
