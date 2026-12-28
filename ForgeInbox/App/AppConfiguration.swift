@@ -27,7 +27,7 @@ enum AppConfiguration {
     /// The client ID of the codeberg.org OAuth application used for browser sign-in, or empty
     /// to offer only access tokens unless the user enters their own.
     ///
-    /// The application is registered on codeberg.org the same way as ``giteaComClientID``. Forgejo doesn't implement OAuth scopes yet, so its tokens have full access.
+    /// The application is registered on codeberg.org the same way as ``giteaComClientID``.
     static let codebergClientID: String = "8f7b52d2-c8a4-4b5a-b47b-f0106638cb2d"
 
     /// The client ID of browser sign-in for Tangled: the address of the published

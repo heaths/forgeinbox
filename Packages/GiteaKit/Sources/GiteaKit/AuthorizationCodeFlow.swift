@@ -15,8 +15,7 @@ import Foundation
 public struct AuthorizationCodeFlow: Sendable {
     /// The scopes Forge Inbox needs: notifications, and the user's identity.
     ///
-    /// Gitea 1.23 and later limit OAuth tokens to these. Forgejo doesn't implement OAuth
-    /// scopes yet, so its tokens can act fully on the user's behalf.
+    /// Gitea 1.23 and later, and Forgejo, limit OAuth tokens to these.
     public static let notificationScopes = ["read:notification", "write:notification", "read:user"]
 
     /// The OAuth application's client ID.

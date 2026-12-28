@@ -362,9 +362,6 @@ private struct AddGiteaAccountForm: View {
                 } else {
                     Text("Enter the client ID of an OAuth application with the redirect URI http://127.0.0.1/ and Confidential Client unchecked. Create one in your account's Applications settings; no secret is needed.")
                 }
-                if model.service != .gitea {
-                    Text("Forgejo doesn't limit what OAuth sign-in can access yet. For narrower access, use a token instead.")
-                }
             }
             .font(.callout)
             .foregroundStyle(.secondary)
