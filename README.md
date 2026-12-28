@@ -108,7 +108,7 @@ Gitea 1.23 and later, Forgejo and Codeberg limit the token to the scopes Forge I
 
 #### Gitea and Forgejo access tokens
 
-Open **Settings** > **Applications** and, under **Generate new token**, give **notification** read and write access and **user** read access. Give the token access to all repositories, because one limited to public repositories may not be able to read notifications. **Create an access token** in Forge Inbox opens this page.
+Open **Settings** > **Applications** and, under **Generate new token**, give **notification** read and write access and **user** read access. Give the token access to all repositories; Gitea doesn't let tokens limited to public repositories read notifications. **Create an access token** in Forge Inbox opens this page.
 
 ### Tangled
 
