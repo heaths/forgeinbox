@@ -230,7 +230,7 @@ final class InboxStore {
                     do {
                         return StoredToken(try await flow.refresh(GitHubKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
                     } catch GitHubError.deviceFlow(.badRefreshToken) {
-                        throw TokenRefreshError.rejected
+                        throw TokenRefreshError.rejected()
                     }
                 }
             })
@@ -246,7 +246,7 @@ final class InboxStore {
                     do {
                         return StoredToken(try await flow.refresh(GitLabKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
                     } catch GitLabError.oauth(.invalidGrant) {
-                        throw TokenRefreshError.rejected
+                        throw TokenRefreshError.rejected()
                     }
                 }
             })
@@ -261,8 +261,8 @@ final class InboxStore {
                 { stored in
                     do {
                         return StoredToken(try await flow.refresh(GiteaKit.AccessToken(stored.accessToken, refreshToken: stored.refreshToken)))
-                    } catch GiteaError.oauth(.invalidGrant) {
-                        throw TokenRefreshError.rejected
+                    } catch GiteaError.oauth(.invalidGrant, let message) {
+                        throw TokenRefreshError.rejected(reason: message)
                     }
                 }
             })

@@ -12,7 +12,7 @@ import os
 actor TokenProvider {
     /// Exchanges a token's refresh token for a new token.
     ///
-    /// Throws ``TokenRefreshError/rejected`` when the server says the refresh token is spent or
+    /// Throws ``TokenRefreshError/rejected(reason:)`` when the server says the refresh token is spent or
     /// revoked; any other error (such as being offline) is passed on and retried later.
     typealias Refresh = @Sendable (StoredToken) async throws -> StoredToken
 
@@ -75,16 +75,18 @@ actor TokenProvider {
             save(refreshed)
             Logger.Network.auth.notice("Refreshed token for account \(self.accountID, privacy: .public)")
             return refreshed
-        } catch TokenRefreshError.rejected {
+        } catch TokenRefreshError.rejected(let reason) {
+            // Public so a rejection can be diagnosed later; OAuth error descriptions name no user or token.
+            let reason = reason ?? "no reason given"
             // Another Mac may have refreshed first and its token synced here meanwhile.
             let latest = try load()
             if latest.refreshToken != stored.refreshToken {
-                Logger.Network.auth.notice("Refresh token rejected for account \(self.accountID, privacy: .public); using a newer synced token")
+                Logger.Network.auth.notice("Refresh token rejected for account \(self.accountID, privacy: .public) (\(reason, privacy: .public)); using a newer synced token")
                 return latest.needsRefresh(at: now()) ? try await performRefresh(of: latest, using: refresh) : latest
             }
             // Not here yet, or this Mac's refresh succeeded on the server but the reply was lost.
             // Wait for a newer token to sync rather than spend this one again.
-            Logger.Network.auth.error("Refresh token rejected for account \(self.accountID, privacy: .public); waiting for a synced token or sign-in")
+            Logger.Network.auth.error("Refresh token rejected for account \(self.accountID, privacy: .public) (\(reason, privacy: .public)); waiting for a synced token or sign-in")
             rejectedRefreshToken = stored.refreshToken
             throw TokenError.signInRequired
         } catch {
@@ -120,7 +122,9 @@ actor TokenProvider {
 /// How a ``TokenProvider/Refresh`` closure reports that the server rejected the refresh token.
 nonisolated enum TokenRefreshError: Error {
     /// The refresh token was already used, expired or was revoked.
-    case rejected
+    ///
+    /// `reason` is the server's explanation, for the log.
+    case rejected(reason: String? = nil)
 }
 
 /// Errors from ``TokenProvider``.

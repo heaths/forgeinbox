@@ -23,7 +23,9 @@ public enum GiteaError: Error, Sendable {
     case unexpectedStatus(ResponseMetadata, message: String?)
 
     /// Sign-in or token refresh failed. See ``OAuthError``.
-    case oauth(OAuthError)
+    ///
+    /// `message` is the server's explanation, such as "token was already used", when given.
+    case oauth(OAuthError, message: String? = nil)
 }
 
 extension GiteaError: LocalizedError {
@@ -45,7 +47,7 @@ extension GiteaError: LocalizedError {
                 String(localized: "The server returned \(metadata.statusCode): \($0)", bundle: .module,
                        comment: "An HTTP status code and the server's error message, e.g. \"The server returned 404: Not Found\".")
             } ?? String(localized: "The server returned status \(metadata.statusCode).", bundle: .module, comment: "The argument is an HTTP status code.")
-        case .oauth(let error):
+        case .oauth(let error, _):
             error.errorDescription
         }
     }
@@ -63,6 +65,9 @@ public enum OAuthError: String, Error, Sendable {
     case invalidClient = "invalid_client"
 
     /// The application may not use this grant.
+    ///
+    /// Servers also send this for unusable refresh tokens, which
+    /// ``AuthorizationCodeFlow/refresh(_:)`` reports as ``invalidGrant``.
     case unauthorizedClient = "unauthorized_client"
 
     /// The request was malformed, for example a redirect URI the application doesn't allow.

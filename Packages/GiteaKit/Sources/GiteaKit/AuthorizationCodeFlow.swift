@@ -77,7 +77,7 @@ public struct AuthorizationCodeFlow: Sendable {
     /// Save the returned token before using it; treat the old refresh token as spent.
     ///
     /// - Throws: ``GiteaError/oauth(_:)`` with ``OAuthError/invalidGrant`` when the refresh token
-    ///   was already used or revoked; sign in again.
+    ///   was already used, expired or was revoked; sign in again.
     public func refresh(_ token: AccessToken) async throws -> AccessToken {
         guard let refreshToken = token.refreshToken else { throw GiteaError.oauth(.invalidGrant) }
         let requestedAt = Date.now
@@ -86,7 +86,15 @@ public struct AuthorizationCodeFlow: Sendable {
             "grant_type": "refresh_token",
             "refresh_token": refreshToken,
         ])
-        guard (200..<300).contains(status) else { throw Self.error(from: data, status: status) }
+        guard (200..<300).contains(status) else {
+            let error = Self.error(from: data, status: status)
+            // Gitea and Forgejo send unauthorized_client, not invalid_grant, for a refresh token
+            // that was already used, expired or can't be read.
+            if case .oauth(.unauthorizedClient, let message) = error {
+                throw GiteaError.oauth(.invalidGrant, message: message)
+            }
+            throw error
+        }
         return try JSONDecoder().decode(TokenResponse.self, from: data).token(issuedAt: requestedAt)
     }
 
@@ -153,7 +161,7 @@ public struct AuthorizationCodeFlow: Sendable {
     /// Maps an OAuth error body to ``GiteaError``, or a status error when there's no body.
     private static func error(from data: Data, status: Int) -> GiteaError {
         if let body = try? JSONDecoder().decode(ErrorResponse.self, from: data) {
-            return .oauth(OAuthError(rawValue: body.error) ?? .unknown)
+            return .oauth(OAuthError(rawValue: body.error) ?? .unknown, message: body.errorDescription)
         }
         let response = HTTPURLResponse(url: URL(string: "about:blank")!, statusCode: status, httpVersion: nil, headerFields: nil)!
         let metadata = ResponseMetadata(response: response)
@@ -187,6 +195,12 @@ public struct AuthorizationCodeFlow: Sendable {
 
     private struct ErrorResponse: Decodable {
         let error: String
+        let errorDescription: String?
+
+        enum CodingKeys: String, CodingKey {
+            case error
+            case errorDescription = "error_description"
+        }
     }
 }
 

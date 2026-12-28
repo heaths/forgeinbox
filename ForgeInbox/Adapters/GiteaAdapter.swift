@@ -238,7 +238,7 @@ extension GiteaError: RetryAfterProviding {
 extension GiteaError: SignInRequiring {
     public var requiresSignIn: Bool {
         switch self {
-        case .unauthorized, .oauth(.invalidGrant): true
+        case .unauthorized, .oauth(.invalidGrant, _): true
         default: false
         }
     }
