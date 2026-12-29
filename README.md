@@ -43,14 +43,14 @@ gh attestation verify ForgeInbox-<version>.dmg --repo heaths/forgeinbox
 
 ## Supported services
 
-| Service                       | Status    |
-| ----------------------------- | --------- |
-| GitHub                        | Supported |
-| GitHub Enterprise Server      | Supported |
-| GitLab™                       | Supported |
-| Gitea                         | Supported |
-| Forgejo, including [Codeberg] | Supported |
-| [Tangled]                     | Supported |
+| Service                                                    | Status    |
+| ---------------------------------------------------------- | --------- |
+| [GitHub](#github)                                          | Supported |
+| [GitHub Enterprise Server](#github-enterprise-server)      | Supported |
+| [GitLab™](#gitlab)                                         | Supported |
+| [Gitea](#gitea-forgejo-and-codeberg)                       | Supported |
+| [Forgejo, including Codeberg](#gitea-forgejo-and-codeberg) | Supported |
+| [Tangled](#tangled)                                        | Supported |
 
 GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
 
@@ -58,7 +58,7 @@ Codeberg and the Codeberg Logo are trademarks of Codeberg e.V.
 
 ### GitHub
 
-Forge Inbox shows your GitHub [notifications][github-notifications]: activity on issues, pull requests, discussions and releases you're participating in or watching. Marking an item read marks its notification read.
+Forge Inbox shows your [notifications][github-notifications] from [GitHub]: activity on issues, pull requests, discussions and releases you're participating in or watching. Marking an item read marks its notification read.
 
 Sign in with your browser, entering a one-time code on GitHub.com to authorize Forge Inbox, or paste a [personal access token](#github-personal-access-tokens).
 
@@ -74,11 +74,11 @@ Open **Settings** > **Developer settings** > **Personal access tokens** > **Toke
 
 #### GitHub Enterprise Server
 
-Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on the instance they're registered on. To add a GitHub Enterprise Server account, choose **GitHub Enterprise Server** and enter your server's host name. Then either sign in with your browser using the client ID of your own [OAuth app](#github-oauth-apps) on your server ([GitHub Enterprise Server docs][ghes-create-oauth-app]), or paste a [personal access token](#github-personal-access-tokens) created on your server. An organization or enterprise owner can register the app once for everyone on the server.
+Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on the instance they're registered on. To add a [GitHub Enterprise Server] account, choose **GitHub Enterprise Server** and enter your server's host name. Then either sign in with your browser using the client ID of your own [OAuth app](#github-oauth-apps) on your server ([GitHub Enterprise Server docs][ghes-create-oauth-app]), or paste a [personal access token](#github-personal-access-tokens) created on your server. An organization or enterprise owner can register the app once for everyone on the server.
 
 ### GitLab
 
-Forge Inbox shows your GitLab [to-dos][gitlab-todos]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear.
+Forge Inbox shows your [to-dos][gitlab-todos] from [GitLab]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear.
 
 Opening an item doesn't mark its to-do done, so it stays in your inbox until you're finished with it. Select **Mark as Done** on an item, or **Mark All Done** on a group, when you are. To-dos marked done on GitLab, including those GitLab [marks done itself][gitlab-todos-done] when you act on them, leave your inbox at the next check.
 
@@ -94,11 +94,11 @@ Select your avatar, then **Edit profile** > **Access** > **Personal access token
 
 #### GitLab Self-Managed
 
-Forge Inbox's OAuth application is registered on GitLab.com, and OAuth applications only work on the instance they're registered on. To add a GitLab Self-Managed account, choose **Self-managed** and enter your server's address, including any path it's served under. Then either sign in with your browser using the application ID of your own [OAuth application](#gitlab-oauth-applications) on your server, which needs GitLab 17.9 or later, or paste a [personal access token](#gitlab-personal-access-tokens) created on your server. Administrators can register one instance-wide application under **Admin** > **Applications** for everyone on the server.
+Forge Inbox's OAuth application is registered on GitLab.com, and OAuth applications only work on the instance they're registered on. To add a [GitLab Self-Managed] account, choose **Self-managed** and enter your server's address, including any path it's served under. Then either sign in with your browser using the application ID of your own [OAuth application](#gitlab-oauth-applications) on your server, which needs GitLab 17.9 or later, or paste a [personal access token](#gitlab-personal-access-tokens) created on your server. Administrators can register one instance-wide application under **Admin** > **Applications** for everyone on the server.
 
 ### Gitea, Forgejo and Codeberg
 
-Gitea, Forgejo and [Codeberg] (which runs Forgejo) share one notifications API. Forge Inbox shows your unread notifications for issues, pull requests, commits and repositories you watch or take part in. Marking an item read marks its notification read.
+[Gitea], [Forgejo] and [Codeberg] (which runs Forgejo) share one notifications API. Forge Inbox shows your unread notifications for issues, pull requests, commits and repositories you watch or take part in. Marking an item read marks its notification read.
 
 Choose **Gitea** for gitea.com or a self-hosted Gitea server, **Forgejo** for a self-hosted Forgejo server, or **Codeberg**. For a self-hosted server, Forge Inbox detects whether it runs Gitea or Forgejo. Then sign in with your browser, or paste an [access token](#gitea-and-forgejo-access-tokens). Browser sign-in on gitea.com and Codeberg uses Forge Inbox's OAuth applications; other servers need your own [OAuth application](#gitea-and-forgejo-oauth-applications).
 
@@ -116,7 +116,7 @@ Open **Settings** > **Applications** and, under **Generate new token**, give **n
 
 Forge Inbox shows your unread [Tangled] notifications for issues, pull requests, mentions and invitations, but not stars or follows. Marking an item read marks its notifications read on Tangled. Tangled's notification API isn't documented yet, so a change on their side may stop this from working until Forge Inbox is updated.
 
-Choose **Tangled** and enter your full ATProto handle, which can be from Tangled (`alice.tngl.sh`), Bluesky (`alice.bsky.social`) or any other ATProto provider. Then sign in with your browser or an [app password](#tangled-app-passwords):
+Choose **Tangled** and enter your full [ATProto] handle, which can be from Tangled (`alice.tngl.sh`), [Bluesky] (`alice.bsky.social`) or any other ATProto provider. Then sign in with your browser or an [app password](#tangled-app-passwords):
 
 - **Browser** only lets Forge Inbox read your Tangled notifications and mark them read. ATProto limits how long this lasts, so you'll need to sign in again at least every two weeks, and separately on each Mac.
 - **App password** allows more access, but doesn't expire and syncs between your Macs through iCloud Keychain.
@@ -135,6 +135,12 @@ Licensed under the [MIT](LICENSE.txt) license.
 
 [github-approve-oauth-app]: https://docs.github.com/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization
 [github-notifications]: https://docs.github.com/subscriptions-and-notifications/get-started/about-notifications
+[GitHub]: https://github.com
+[GitHub Enterprise Server]: https://docs.github.com/enterprise-server@latest/admin/overview/about-github-enterprise-server
+[GitLab]: https://about.gitlab.com
+[GitLab Self-Managed]: https://docs.gitlab.com/install/
+[Gitea]: https://about.gitea.com
+[Forgejo]: https://forgejo.org
 [Codeberg]: https://codeberg.org
 [latest-release]: https://github.com/heaths/forgeinbox/releases/latest
 [gitlab-todos]: https://docs.gitlab.com/user/todos/
@@ -148,4 +154,6 @@ Licensed under the [MIT](LICENSE.txt) license.
 [codeberg-applications]: https://codeberg.org/user/settings/applications
 [github-request-approval]: https://docs.github.com/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps
 [Tangled]: https://tangled.org
+[ATProto]: https://atproto.com
+[Bluesky]: https://bsky.app
 [bluesky-app-passwords]: https://bsky.app/settings/app-passwords
