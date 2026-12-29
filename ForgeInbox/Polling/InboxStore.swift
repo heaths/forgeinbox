@@ -40,7 +40,7 @@ final class InboxStore {
 
     /// Creates a store for `accounts`' items.
     /// - Parameters:
-    ///   - defaults: Where settings, such as ``dotDelayKey``, are read.
+    ///   - defaults: Where settings, such as ``notificationDelayKey``, are read.
     ///   - session: The session forge API requests use; tests pass one that serves canned responses.
     init(accounts: AccountStore, defaults: UserDefaults = .standard, session: URLSession = NetworkSessions.api) {
         self.accounts = accounts
@@ -50,7 +50,7 @@ final class InboxStore {
 
     // MARK: - New items
 
-    /// Whether a refresh brought items the user hasn't seen yet. Drives the menu bar dot.
+    /// Whether a refresh brought items the user hasn't seen yet. Drives the menu bar notification.
     ///
     /// An item is new when its ID isn't in ``seenItems``, or the service lists it with a newer
     /// update time than the one seen. Removed items don't count. The first refresh after launch
@@ -68,17 +68,18 @@ final class InboxStore {
         didSet { if isListVisible { clearNewItemsAfterDelay() } }
     }
 
-    /// The `UserDefaults` key for how many seconds (1–10) the dot stays after the list shows new items.
-    static let dotDelayKey = "newItemsDotDelay"
+    /// The `UserDefaults` key for how many seconds (1–10) the notification stays after the list shows new items.
+    // The stored name predates this one; changing it would reset the saved setting.
+    static let notificationDelayKey = "newItemsDotDelay"
 
-    /// The default for ``dotDelayKey``, in seconds.
-    static let defaultDotDelay: Double = 3
+    /// The default for ``notificationDelayKey``, in seconds.
+    static let defaultNotificationDelay: Double = 3
 
-    /// Clears ``hasNewItems`` after the delay set in General settings, so the dot lingers briefly
+    /// Clears ``hasNewItems`` after the delay set in General settings, so the notification lingers briefly
     /// to show something new arrived.
     private func clearNewItemsAfterDelay() {
         guard hasNewItems else { return }
-        let seconds = defaults.object(forKey: Self.dotDelayKey) as? Double ?? Self.defaultDotDelay
+        let seconds = defaults.object(forKey: Self.notificationDelayKey) as? Double ?? Self.defaultNotificationDelay
 
         clearNewItemsTask?.cancel()
         clearNewItemsTask = Task {

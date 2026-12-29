@@ -3,7 +3,7 @@ import os
 import Testing
 @testable import ForgeInbox
 
-/// The new item dot, driven through a real ``GitHubAdapter`` against a stubbed GitHub.
+/// The new items notification, driven through a real ``GitHubAdapter`` against a stubbed GitHub.
 @MainActor
 struct InboxStoreTests {
     let github = FakeGitHub()
@@ -14,7 +14,7 @@ struct InboxStoreTests {
     init() throws {
         account = try accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "alice", userID: "1"), token: "x")
         // Short enough to keep tests fast; tests await the timer rather than sleeping.
-        defaults.set(0.05, forKey: InboxStore.dotDelayKey)
+        defaults.set(0.05, forKey: InboxStore.notificationDelayKey)
     }
 
     func makeStore() -> InboxStore {
@@ -41,7 +41,7 @@ struct InboxStoreTests {
         #expect(!problem.requiresSignIn)
     }
 
-    @Test func dotShowsForNewItemsAndClearsAfterDelayOnceViewed() async {
+    @Test func notificationShowsForNewItemsAndClearsAfterDelayOnceViewed() async {
         github.threads = [("1", "2026-12-01T10:00:00Z")]
         let store = makeStore()
 
@@ -49,14 +49,14 @@ struct InboxStoreTests {
         #expect(store.hasNewItems)
 
         store.isListVisible = true
-        // The dot lingers until the delay passes.
+        // The notification lingers until the delay passes.
         #expect(store.hasNewItems)
 
         await store.pendingClearCompleted()
         #expect(!store.hasNewItems)
     }
 
-    @Test func refreshWhileOpenShowsDotThenClears() async {
+    @Test func refreshWhileOpenShowsNotificationThenClears() async {
         github.threads = [("1", "2026-12-01T10:00:00Z")]
         let store = makeStore()
         store.isListVisible = true
@@ -72,7 +72,7 @@ struct InboxStoreTests {
         #expect(!store.hasNewItems)
     }
 
-    @Test func itemsArrivingAfterClosingKeepTheDot() async {
+    @Test func itemsArrivingAfterClosingKeepTheNotification() async {
         github.threads = [("1", "2026-12-01T10:00:00Z")]
         let store = makeStore()
         await store.refresh()
@@ -87,7 +87,7 @@ struct InboxStoreTests {
         #expect(store.hasNewItems)
     }
 
-    @Test func olderItemAddedWhileOpenShowsDot() async {
+    @Test func olderItemAddedWhileOpenShowsNotification() async {
         github.threads = [("1", "2026-12-01T10:05:00Z")]
         let store = makeStore()
         store.isListVisible = true
@@ -119,7 +119,7 @@ struct InboxStoreTests {
         #expect(store.hasNewItems)
     }
 
-    @Test func removedItemsDoNotShowDot() async {
+    @Test func removedItemsDoNotShowNotification() async {
         github.threads = [("1", "2026-12-01T10:00:00Z"), ("2", "2026-12-01T10:05:00Z")]
         let store = makeStore()
         store.isListVisible = true
@@ -132,7 +132,7 @@ struct InboxStoreTests {
         #expect(!store.hasNewItems)
     }
 
-    /// Refreshes with the list open and waits for the dot to clear, so `threads` are seen.
+    /// Refreshes with the list open and waits for the notification to clear, so `threads` are seen.
     func makeStoreHavingSeen(_ threads: [FakeGitHub.Thread]) async -> InboxStore {
         github.threads = threads
         let store = makeStore()
@@ -170,7 +170,7 @@ struct InboxStoreTests {
         #expect(store.hasNewItems)
     }
 
-    @Test func itemsAreSeenWhenTheDotClearsNotWhenFetched() async {
+    @Test func itemsAreSeenWhenTheNotificationClearsNotWhenFetched() async {
         github.threads = [("1", "2026-12-01T10:00:00Z")]
         let store = makeStore()
         await store.refresh()

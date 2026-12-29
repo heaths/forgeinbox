@@ -25,7 +25,7 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(PollEngine.self) private var pollEngine
-    @AppStorage(InboxStore.dotDelayKey) private var dotDelay = InboxStore.defaultDotDelay
+    @AppStorage(InboxStore.notificationDelayKey) private var notificationDelay = InboxStore.defaultNotificationDelay
     @AppStorage(PollEngine.baseIntervalKey) private var pollInterval = Self.seconds(IntervalPolicy.defaultBase)
     // The pop-up's natural width, so the slider below matches it at any text size or language.
     @State private var controlWidth: CGFloat?
@@ -54,9 +54,9 @@ private struct GeneralSettingsView: View {
 
                 LabeledContent {
                     VStack {
-                        // No 0: the dot should always flash when items arrive while the inbox is open.
-                        Slider(value: $dotDelay, in: 1...10, step: 1) {
-                            Text("Hide new item dot")
+                        // No 0: the icon should always change briefly when items arrive while the inbox is open.
+                        Slider(value: $notificationDelay, in: 1...10, step: 1) {
+                            Text("Hide new items notification")
                         } minimumValueLabel: {
                             Text(Self.secondsDescription(1))
                         } maximumValueLabel: {
@@ -64,15 +64,15 @@ private struct GeneralSettingsView: View {
                         }
                         .frame(width: controlWidth)
                         .labelsHidden()
-                        .accessibilityValue(dotDelayDescription)
-                        Text(dotDelayDescription)
+                        .accessibilityValue(notificationDelayDescription)
+                        Text(notificationDelayDescription)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 70, alignment: .trailing)
                     }
                 } label: {
-                    Text("Hide new item dot")
-                    Text("How long the menu bar dot stays after new items appear.")
+                    Text("Hide new items notification")
+                    Text("How long the menu bar icon shows that there are new items.")
                 }
             }
 
@@ -119,8 +119,8 @@ private struct GeneralSettingsView: View {
         }
     }
 
-    private var dotDelayDescription: String {
-        String(localized: "After \(Self.secondsDescription(dotDelay))", comment: "Hide new item dot delay; the argument is a short duration, e.g. \"After 5s\".")
+    private var notificationDelayDescription: String {
+        String(localized: "After \(Self.secondsDescription(notificationDelay))", comment: "Hide new items notification delay; the argument is a short duration, e.g. \"After 5s\".")
     }
 
     /// A short, localized duration such as "5s"; the formatter handles units and plurals.

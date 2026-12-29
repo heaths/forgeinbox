@@ -8,7 +8,7 @@ struct MenuBarContentView: View {
     @Environment(InboxStore.self) private var inbox
     @Environment(PollEngine.self) private var pollEngine
     @Environment(\.openWindow) private var openWindow
-    // True while the menu bar window is open and focused, so each opening clears the new-item dot.
+    // True while the menu bar window is open and focused, so each opening clears the new items notification.
     @Environment(\.appearsActive) private var appearsActive
     // Closes the menu bar window, which is transient like a menu.
     @Environment(\.dismiss) private var dismiss
