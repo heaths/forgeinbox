@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A group header, with Mark All Read for repository and account groups.
+/// A group header, with Mark All Read (or Mark All Done) for repository and account groups.
 struct SectionHeaderView: View {
     let header: InboxSectionHeader
     let showsMarkAllRead: Bool
@@ -8,6 +8,15 @@ struct SectionHeaderView: View {
     /// so there's no empty gutter.
     var showsServiceIconSlot = true
     let onMarkAllRead: () -> Void
+
+    /// What the group's service supports, or none for groups that mix services.
+    private var capabilities: AdapterCapabilities {
+        switch header {
+        case .repository(_, let service): service?.capabilities ?? []
+        case .account(let account): account.kind.capabilities
+        case .type: []
+        }
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -19,8 +28,8 @@ struct SectionHeaderView: View {
                 }
                 .buttonStyle(.borderless)
                 .hoverHighlight()
-                .help("Mark All Read")
-                .accessibilityLabel("Mark All Read")
+                .help(capabilities.markAllReadTitle)
+                .accessibilityLabel(capabilities.markAllReadTitle)
             }
         }
         // The system's style for section titles.

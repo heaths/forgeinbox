@@ -23,15 +23,20 @@ extension EnvironmentValues {
 
 /// One inbox item: repository line, title and details, with avatars at the trailing edge.
 ///
-/// The whole row opens the item. While hovered, the avatars give way to a Mark as Read button.
+/// The whole row opens the item. While hovered, the avatars give way to a Mark as Read button,
+/// or Mark as Done for services with to-dos.
 struct InboxRow: View {
     let item: InboxItem
     let account: Account?
+    /// Called once the browser accepts the item's URL.
+    let onOpen: () -> Void
     let onMarkRead: () -> Void
 
     @Environment(\.inboxRowOptions) private var options
     @Environment(\.openURL) private var openURL
     @State private var isHovering = false
+
+    private var capabilities: AdapterCapabilities { account?.kind.capabilities ?? [] }
 
     var body: some View {
         // The button sits beside the link in a ZStack, not inside its label, so clicking
@@ -52,8 +57,8 @@ struct InboxRow: View {
                 }
                 .buttonStyle(.borderless)
                 .hoverHighlight()
-                .help("Mark as Read")
-                .accessibilityLabel("Mark as Read")
+                .help(capabilities.markReadTitle)
+                .accessibilityLabel(capabilities.markReadTitle)
             }
         }
         .padding(.horizontal, 6)
@@ -67,18 +72,18 @@ struct InboxRow: View {
                 NSPasteboard.general.setString(item.webURL.absoluteString, forType: .string)
             }
             Divider()
-            Button("Mark as Read", action: onMarkRead)
+            Button(capabilities.markReadTitle, action: onMarkRead)
         }
         // Hover isn't available to VoiceOver or the keyboard, so offer the action here too.
-        .accessibilityAction(named: "Mark as Read", onMarkRead)
+        .accessibilityAction(named: capabilities.markReadTitle, onMarkRead)
     }
 
-    /// Opens the item in the default browser and marks it read once the browser accepts it.
+    /// Opens the item in the default browser and reports it once the browser accepts it.
     private func open() {
         // The browser can't report when the page loads, so accepting the URL is as far as we can see.
         openURL(item.webURL) { accepted in
             Logger.UI.read.info("Open item \(item.serviceID, privacy: .private(mask: .hash)) for account \(item.accountID, privacy: .public): \(accepted ? "accepted" : "refused", privacy: .public)")
-            if accepted { onMarkRead() }
+            if accepted { onOpen() }
         }
     }
 
@@ -186,7 +191,7 @@ private func preview(showsServiceIcon: Bool) -> some View {
     ]
     return VStack(spacing: 0) {
         ForEach(items) { item in
-            InboxRow(item: item, account: account) {}
+            InboxRow(item: item, account: account, onOpen: {}, onMarkRead: {})
         }
     }
     .frame(width: 480)

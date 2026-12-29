@@ -11,7 +11,7 @@ import os
 actor GiteaAdapter: ForgeAdapter {
     let account: Account
 
-    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead, .markRepositoryRead, .unreadCount] }
+    nonisolated var capabilities: AdapterCapabilities { account.kind.capabilities }
 
     private let client: GiteaClient
     private let token: @Sendable () async throws -> AccessToken

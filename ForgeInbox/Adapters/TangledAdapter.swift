@@ -9,8 +9,7 @@ import TangledKit
 actor TangledAdapter: ForgeAdapter {
     let account: Account
 
-    // Repository-wide mark read falls back to one item at a time, which keeps newer notifications.
-    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead] }
+    nonisolated var capabilities: AdapterCapabilities { account.kind.capabilities }
 
     private let client: TangledClient
     private let tokens: any ServiceTokenProviding

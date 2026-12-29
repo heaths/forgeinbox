@@ -9,7 +9,7 @@ Forge Inbox is a macOS menu bar app that brings your notifications from code for
 - **One inbox for every account.** Add as many accounts as you like and see their notifications together.
 - **Group and filter.** Group by repository, account, or type, and filter to just the issues, pull requests, discussions, or releases you care about.
 - **See state at a glance.** Icons show whether each issue or pull request is open, closed, merged, or a draft, along with why you were notified and who was involved.
-- **Mark as read.** Mark a single item or a whole group as read right from the menu.
+- **Mark as read.** Mark a single item or a whole group as read right from the menu. Opening an item marks it read too, except for [GitLab](#gitlab) to-dos.
 - **Private by design.** Tokens are kept in your keychain and only sent to the service they belong to.
 
 ## Installation
@@ -78,7 +78,9 @@ Forge Inbox's OAuth app is registered on GitHub.com, and OAuth apps only work on
 
 ### GitLab
 
-Forge Inbox shows your GitLab [to-dos][gitlab-todos]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear. Marking an item read marks its to-do done.
+Forge Inbox shows your GitLab [to-dos][gitlab-todos]: mentions, assignments, review requests and similar items aimed at you. GitLab has no notifications API like GitHub's, so other activity on issues and merge requests you follow doesn't appear.
+
+Opening an item doesn't mark its to-do done, so it stays in your inbox until you're finished with it. Select **Mark as Done** on an item, or **Mark All Done** on a group, when you are. To-dos marked done on GitLab, including those GitLab [marks done itself][gitlab-todos-done] when you act on them, leave your inbox at the next check.
 
 Sign in with your browser, entering a one-time code on GitLab.com to authorize Forge Inbox, or paste a [personal access token](#gitlab-personal-access-tokens).
 
@@ -136,6 +138,7 @@ Licensed under the [MIT](LICENSE.txt) license.
 [Codeberg]: https://codeberg.org
 [latest-release]: https://github.com/heaths/forgeinbox/releases/latest
 [gitlab-todos]: https://docs.gitlab.com/user/todos/
+[gitlab-todos-done]: https://docs.gitlab.com/user/todos/#actions-that-mark-a-to-do-item-as-done
 [github-create-oauth-app]: https://docs.github.com/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app
 [ghes-create-oauth-app]: https://docs.github.com/enterprise-server@latest/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app
 [gitlab-create-oauth-app]: https://docs.gitlab.com/integration/oauth_provider/
