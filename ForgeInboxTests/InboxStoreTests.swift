@@ -372,6 +372,18 @@ struct GitLabInboxStoreTests {
         #expect(store.lastError == nil)
     }
 
+    @Test func openingLeavesTodoPending() async throws {
+        gitlab.todos = [1]
+        let store = makeStore()
+        await store.refresh()
+        let item = try #require(store.items.first)
+
+        await store.didOpen(item)
+
+        #expect(gitlab.markedDone.isEmpty)
+        #expect(store.items.map(\.serviceID) == ["1"])
+    }
+
     @Test func markAllReadLeavesTodosCreatedSinceTheFetch() async throws {
         gitlab.todos = [1, 2]
         let store = makeStore()
@@ -399,6 +411,7 @@ struct GitLabInboxStoreTests {
         #expect(store.items.map(\.serviceID) == ["1"])
         #expect(store.lastError?.accountID == account.id)
         #expect(store.lastError?.message.contains("api") == true)
+        #expect(store.lastError?.message.hasPrefix("Couldn't mark as done") == true)
     }
 }
 
@@ -568,6 +581,18 @@ struct GiteaInboxStoreTests {
         #expect(forgejo.markedRead == [1])
         #expect(store.items.map(\.serviceID) == ["2"])
         #expect(store.lastError == nil)
+    }
+
+    @Test func openingMarksTheThreadRead() async throws {
+        forgejo.threads = [(1, "2026-12-01T10:00:00Z")]
+        let store = makeStore()
+        await store.refresh()
+        let item = try #require(store.items.first)
+
+        await store.didOpen(item)
+
+        #expect(forgejo.markedRead == [1])
+        #expect(store.items.isEmpty)
     }
 
     @Test func markAllReadLeavesThreadsUpdatedSinceTheFetch() async throws {

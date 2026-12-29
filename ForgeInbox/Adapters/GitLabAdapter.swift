@@ -6,12 +6,11 @@ import os
 ///
 /// GitLab has no notifications API like GitHub's. To-dos are the closest thing: they cover
 /// items aimed at the user (mentions, assignments, review requests), not all activity.
-/// Marking an item read marks its to-do done.
+/// Marking an item read marks its to-do done, so opening an item leaves it in the inbox.
 actor GitLabAdapter: ForgeAdapter {
     let account: Account
 
-    // Repository-wide mark read falls back to one item at a time, which keeps newer to-dos.
-    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead] }
+    nonisolated var capabilities: AdapterCapabilities { account.kind.capabilities }
 
     private let client: GitLabClient
     private let token: @Sendable () async throws -> AccessToken

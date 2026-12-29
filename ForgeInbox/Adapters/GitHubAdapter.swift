@@ -7,7 +7,7 @@ import os
 actor GitHubAdapter: ForgeAdapter {
     let account: Account
 
-    nonisolated var capabilities: AdapterCapabilities { [.markRead, .markAllRead, .markRepositoryRead] }
+    nonisolated var capabilities: AdapterCapabilities { account.kind.capabilities }
 
     private let client: GitHubClient
     private let token: @Sendable () async throws -> AccessToken

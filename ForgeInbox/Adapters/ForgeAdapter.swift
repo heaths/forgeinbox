@@ -9,7 +9,7 @@ nonisolated protocol ForgeAdapter: Actor {
     /// The account this adapter serves.
     var account: Account { get }
 
-    /// Optional operations this adapter supports. Constant, so callers needn't await it.
+    /// What this adapter supports: its service's ``ForgeKind/capabilities``. Constant, so callers needn't await it.
     nonisolated var capabilities: AdapterCapabilities { get }
 
     /// Fetches the account's current unread items.
@@ -27,7 +27,7 @@ nonisolated protocol ForgeAdapter: Actor {
     func markRepositoryRead(fullName: String) async throws
 }
 
-/// Optional operations an adapter supports.
+/// Optional operations an adapter supports, and how its service treats items.
 nonisolated struct AdapterCapabilities: OptionSet, Sendable {
     let rawValue: Int
 
@@ -35,6 +35,12 @@ nonisolated struct AdapterCapabilities: OptionSet, Sendable {
     static let markAllRead = AdapterCapabilities(rawValue: 1 << 1)
     static let markRepositoryRead = AdapterCapabilities(rawValue: 1 << 2)
     static let unreadCount = AdapterCapabilities(rawValue: 1 << 3)
+
+    /// Opening an item also marks it read.
+    static let markReadOnOpen = AdapterCapabilities(rawValue: 1 << 4)
+
+    /// Marking an item read completes it on the service, so the UI says "done" instead of "read".
+    static let marksDone = AdapterCapabilities(rawValue: 1 << 5)
 }
 
 /// The outcome of ``ForgeAdapter/fetch()``.

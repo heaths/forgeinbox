@@ -223,10 +223,10 @@ private struct InboxListView: View {
                     ForEach(section.items) { item in
                         InboxRow(
                             item: item,
-                            account: accounts[item.accountID]
-                        ) {
-                            Task { await inbox.markRead(item) }
-                        }
+                            account: accounts[item.accountID],
+                            onOpen: { Task { await inbox.didOpen(item) } },
+                            onMarkRead: { Task { await inbox.markRead(item) } }
+                        )
                     }
                 }
             }

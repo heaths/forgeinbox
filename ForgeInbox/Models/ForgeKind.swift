@@ -35,4 +35,17 @@ nonisolated enum ForgeKind: String, Codable, CaseIterable, Sendable {
         case .github, .gitea, .forgejo, .codeberg, .tangled: true
         }
     }
+
+    /// What the service's adapter supports. Here rather than on the adapter so views can use it too.
+    var capabilities: AdapterCapabilities {
+        switch self {
+        case .github: [.markRead, .markAllRead, .markRepositoryRead, .markReadOnOpen]
+        // A to-do is work to finish, so opening one doesn't mark it done. Repository-wide mark
+        // read falls back to one item at a time, which keeps newer to-dos.
+        case .gitlab: [.markRead, .markAllRead, .marksDone]
+        case .gitea, .forgejo, .codeberg: [.markRead, .markAllRead, .markRepositoryRead, .unreadCount, .markReadOnOpen]
+        // Repository-wide mark read falls back to one item at a time, which keeps newer notifications.
+        case .tangled: [.markRead, .markAllRead, .markReadOnOpen]
+        }
+    }
 }

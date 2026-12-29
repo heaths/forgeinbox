@@ -291,6 +291,12 @@ final class InboxStore {
 
     // MARK: - Mark read
 
+    /// Marks an item the user opened read, if its service does that (``AdapterCapabilities/markReadOnOpen``).
+    func didOpen(_ item: InboxItem) async {
+        guard adapters[item.accountID]?.capabilities.contains(.markReadOnOpen) == true else { return }
+        await markRead(item)
+    }
+
     /// Marks one item read, removing it right away and restoring it if the request fails.
     func markRead(_ item: InboxItem) async {
         Logger.UI.read.info("Mark read: item \(item.serviceID, privacy: .private(mask: .hash)) for account \(item.accountID, privacy: .public)")
@@ -357,9 +363,12 @@ final class InboxStore {
                 // Put back anything a refresh hasn't already brought back.
                 let present = Set(itemsByAccount[accountID, default: []].map(\.id))
                 itemsByAccount[accountID, default: []] += byAccount[accountID, default: []].filter { !present.contains($0.id) }
+                let marksDone = adapters[accountID]?.capabilities.contains(.marksDone) == true
                 lastError = MarkReadFailure(
                     accountID: accountID,
-                    message: String(localized: "Couldn't mark as read: \(message)", comment: "Inbox error; the argument is the underlying error message.")
+                    message: marksDone
+                        ? String(localized: "Couldn't mark as done: \(message)", comment: "Inbox error for services with to-dos, such as GitLab; the argument is the underlying error message.")
+                        : String(localized: "Couldn't mark as read: \(message)", comment: "Inbox error; the argument is the underlying error message.")
                 )
             }
         }
@@ -383,7 +392,7 @@ nonisolated struct AccountProblem: Equatable, Sendable {
 struct MarkReadFailure: Equatable {
     /// The account whose items couldn't be marked read.
     let accountID: Account.ID
-    /// Why, e.g. "Couldn't mark as read: The GitLab token needs the api scope."
+    /// Why, e.g. "Couldn't mark as done: The GitLab token needs the api scope."
     let message: String
 }
 
@@ -425,7 +434,7 @@ extension InboxStore {
         let account: Account
         let items: [InboxItem]
         let fetchError: AccountProblem?
-        nonisolated let capabilities: AdapterCapabilities = []
+        nonisolated var capabilities: AdapterCapabilities { account.kind.capabilities }
 
         init(account: Account, items: [InboxItem], fetchError: AccountProblem?) {
             self.account = account
