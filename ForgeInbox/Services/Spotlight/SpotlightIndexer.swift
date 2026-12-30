@@ -42,6 +42,15 @@ final class SpotlightIndexer {
         case rebuild
     }
 
+    /// A saved entry, or `nil` if it can't be read, so one bad entry doesn't lose the others.
+    private nonisolated struct SavedEntry: Decodable {
+        let entry: SpotlightEntry?
+
+        init(from decoder: any Decoder) {
+            entry = try? SpotlightEntry(from: decoder)
+        }
+    }
+
     /// The app's own list of indexed items.
     static let defaultFileURL = URL.applicationSupportDirectory.appending(path: "SpotlightItems.json")
 
@@ -56,9 +65,14 @@ final class SpotlightIndexer {
         settings = SpotlightSettings(defaults: defaults)
 
         if let fileURL, let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode([SpotlightEntry].self, from: data) {
-            entries = Dictionary(saved.map { ($0.id, $0) }) { _, last in last }
-            repair = .reindex
+           let saved = try? JSONDecoder().decode([SavedEntry].self, from: data) {
+            let readable = saved.compactMap(\.entry)
+            entries = Dictionary(readable.map { ($0.id, $0) }) { _, last in last }
+            // Spotlight may still have the skipped items, which nothing else would remove.
+            repair = readable.count == saved.count ? .reindex : .rebuild
+            if readable.count < saved.count {
+                Logger.Storage.spotlight.error("Skipped \(saved.count - readable.count) unreadable saved Spotlight items")
+            }
         } else {
             repair = .rebuild
         }

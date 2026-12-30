@@ -23,7 +23,9 @@ final class CoreSpotlightIndex: SearchIndex {
     }
 
     func index(_ entries: [SpotlightEntry], readItemLifetime: TimeInterval) async throws {
-        try await index.indexSearchableItems(entries.map { searchableItem(for: $0, readItemLifetime: readItemLifetime) })
+        try await index.indexSearchableItems(entries.map {
+            Self.searchableItem(for: $0, readItemLifetime: readItemLifetime, thumbnail: icon(kind: $0.kind, state: $0.state))
+        })
     }
 
     func delete(_ ids: [String]) async throws {
@@ -34,22 +36,25 @@ final class CoreSpotlightIndex: SearchIndex {
         try await index.deleteAllSearchableItems()
     }
 
-    private func searchableItem(for entry: SpotlightEntry, readItemLifetime: TimeInterval) -> CSSearchableItem {
+    /// What Spotlight stores for an entry.
+    /// - Parameter thumbnail: The icon to show, as PNG data.
+    static func searchableItem(for entry: SpotlightEntry, readItemLifetime: TimeInterval, thumbnail: Data?) -> CSSearchableItem {
         let attributes = CSSearchableItemAttributeSet(contentType: .item)
         attributes.title = entry.title
         attributes.displayName = entry.title
         attributes.contentDescription = entry.subtitle
         attributes.contentModificationDate = entry.updatedAt
         // No contentURL: with it, Spotlight stops showing an item once its page is in Safari's history.
-        attributes.rankingHint = NSNumber(value: Self.rank)
+        attributes.rankingHint = NSNumber(value: rank)
         // The entity's own image doesn't show in results; this does.
-        attributes.thumbnailData = icon(kind: entry.kind, state: entry.state)
+        attributes.thumbnailData = thumbnail
 
+        // A UUID, not a name or host: Spotlight nests domains at periods, so deleting "foo.org" would take "foo.org.uk" too.
         let item = CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: entry.accountID.uuidString, attributeSet: attributes)
         // Unread items stay until they're read. The default would drop them after a month.
         item.expirationDate = entry.readAt?.addingTimeInterval(readItemLifetime) ?? .distantFuture
         // Makes choosing the result run OpenInboxItemIntent.
-        item.associateAppEntity(InboxItemEntity(entry), priority: Self.rank)
+        item.associateAppEntity(InboxItemEntity(entry), priority: rank)
         return item
     }
 

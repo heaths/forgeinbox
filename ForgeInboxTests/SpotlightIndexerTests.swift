@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Foundation
 import Testing
 @testable import ForgeInbox
@@ -151,6 +152,28 @@ struct SpotlightIndexerTests {
         #expect(entry.subtitle == "o/r #7 · GitHub · mentioned")
     }
 
+    @Test func skipsOnlyUnreadableSavedItems() async throws {
+        let first = makeIndexer()
+        let items = [item("1", github), item("2", github), item("3", github)]
+        first.update(github, items: items)
+        first.markRead([items[0].id])
+        await first.pendingChangesCompleted()
+
+        // As if a later version needed something this entry doesn't have.
+        var saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [[String: Any]])
+        let bad = try #require(saved.firstIndex { $0["serviceID"] as? String == "2" })
+        saved[bad]["title"] = nil
+        try JSONSerialization.data(withJSONObject: saved).write(to: fileURL)
+
+        let second = makeIndexer()
+        #expect(Set(second.entries.values.map(\.serviceID)) == ["1", "3"])
+        #expect(second.entries[items[0].id]?.readAt == clock.now)
+
+        // The skipped item is gone from Spotlight too, and the read one is still there.
+        second.update(github, items: [items[2]])
+        #expect(await indexed(second) == ["1", "3"])
+    }
+
     @Test func unchangedInboxWritesNothing() async {
         let indexer = makeIndexer()
         let item = item("1", github)
@@ -198,6 +221,52 @@ struct SpotlightIndexerTests {
 
         #expect(await indexed(indexer) == ["1"])
         #expect(!SpotlightSettings(defaults: defaults).includesPrivate(for: enterprise.id))
+    }
+
+    // MARK: - Similar names and IDs
+
+    @Test func removingAnAccountKeepsOneWhoseNameStartsTheSame() async {
+        let alex = Account(kind: .tangled, baseURL: URL(string: "https://tangled.org")!, login: "alex", userID: "did:plc:a")
+        let alexB = Account(kind: .tangled, baseURL: URL(string: "https://tangled.org")!, login: "alex.b", userID: "did:plc:b")
+        let indexer = makeIndexer()
+        indexer.update(alex, items: [item("1", alex)])
+        indexer.update(alexB, items: [item("2", alexB)])
+
+        indexer.removeAccounts(except: [alexB.id])
+
+        #expect(await indexed(indexer) == ["2"])
+    }
+
+    @Test func removingAnItemKeepsOnesWhoseIDsStartTheSame() async {
+        let indexer = makeIndexer()
+        let others = [item("10", github), item("1.2", github)]
+        indexer.update(github, items: [item("1", github)] + others)
+        await indexer.pendingChangesCompleted()
+
+        indexer.update(github, items: [item("1", github, isPrivate: true)] + others)
+
+        #expect(await indexed(indexer) == ["10", "1.2"])
+        #expect(index.deletedIDs == ["\(github.id.uuidString):1"])
+    }
+
+    @Test func searchableItemIsGroupedByAccountIDNotName() {
+        let account = Account(kind: .tangled, baseURL: URL(string: "https://tangled.org")!, login: "alex.b", userID: "did:plc:b")
+        let entry = SpotlightEntry(item("1", account), forge: account.kind, readAt: nil)
+
+        let searchable = CoreSpotlightIndex.searchableItem(for: entry, readItemLifetime: 60, thumbnail: nil)
+
+        #expect(searchable.uniqueIdentifier == entry.id)
+        #expect(searchable.domainIdentifier == account.id.uuidString)
+        // Spotlight treats a period as a nested domain.
+        #expect(searchable.domainIdentifier?.contains(".") == false)
+    }
+
+    @Test func searchableItemExpiresOnlyAfterItIsRead() {
+        let unread = SpotlightEntry(item("1", github), forge: .github, readAt: nil)
+        let read = SpotlightEntry(item("1", github), forge: .github, readAt: clock.now)
+
+        #expect(CoreSpotlightIndex.searchableItem(for: unread, readItemLifetime: 60, thumbnail: nil).expirationDate == .distantFuture)
+        #expect(CoreSpotlightIndex.searchableItem(for: read, readItemLifetime: 60, thumbnail: nil).expirationDate == clock.now.addingTimeInterval(60))
     }
 }
 
@@ -279,6 +348,8 @@ final class FakeSearchIndex: SearchIndex {
     var entries: [String: SpotlightEntry] = [:]
     var fails = false
     private(set) var writes = 0
+    /// The IDs passed to ``delete(_:)``, in order.
+    private(set) var deletedIDs: [String] = []
     private(set) var readItemLifetime: TimeInterval?
 
     func index(_ entries: [SpotlightEntry], readItemLifetime: TimeInterval) async throws {
@@ -289,6 +360,7 @@ final class FakeSearchIndex: SearchIndex {
 
     func delete(_ ids: [String]) async throws {
         try write()
+        deletedIDs += ids
         for id in ids { entries[id] = nil }
     }
 
