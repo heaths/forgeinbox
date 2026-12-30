@@ -49,7 +49,7 @@ nonisolated struct SpotlightEntry: Codable, Hashable, Identifiable, Sendable {
             accountID: accountID, serviceID: serviceID, repositoryHost: repositoryHost, repositoryFullName: repositoryFullName,
             number: number, title: title, kind: kind, state: state,
             reason: reasonLabel.map { ItemReason(label: $0, rawValue: reasonRawValue ?? $0) },
-            avatarURLs: [], updatedAt: updatedAt, createdAt: createdAt, webURL: webURL, unread: readAt == nil, isPrivate: isPrivate
+            avatarURLs: [], updatedAt: updatedAt, createdAt: createdAt, webURL: webURL, unread: readAt == nil, isPrivate: isPrivate,
         )
     }
 

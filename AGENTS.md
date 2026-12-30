@@ -74,4 +74,5 @@ Repo: https://github.com/heaths/forgeinbox (lowercase). Built-in OAuth apps (dev
 - Doc comments (`///`) on all public/internal API types and members: concise, one summary sentence; `- Parameters:`/`- Returns:`/`- Throws:` only when non-obvious. DocC symbol links ``Type/member``.
 - `//` comments only for non-obvious code (why, not what); one or two lines.
 - `// MARK: -` to section larger types. Prefer `switch` expressions, `Duration`, `async/await`, value types.
+- Trailing commas wherever Swift allows them in multi-line lists (arguments, parameters, collections), when the closing bracket is on its own line. Only in new files and near lines you're already changing; don't reformat unrelated code.
 - No file header boilerplate.

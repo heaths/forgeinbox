@@ -188,7 +188,7 @@ actor GitHubAdapter: ForgeAdapter {
             createdAt: details?.createdAt,
             webURL: details?.htmlURL ?? thread.webURL,
             unread: thread.unread,
-            isPrivate: thread.repository.isPrivate || !publicSubjects.contains(thread.subject.type)
+            isPrivate: thread.repository.isPrivate || !publicSubjects.contains(thread.subject.type),
         )
     }
 

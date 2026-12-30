@@ -33,7 +33,7 @@ struct ForgeInboxApp: App {
         let pollEngine = PollEngine(
             inbox: inbox,
             scheduler: BackgroundActivityPollScheduler(),
-            conditions: MacPollConditionsProvider()
+            conditions: MacPollConditionsProvider(),
         )
         _pollEngine = State(initialValue: pollEngine)
 

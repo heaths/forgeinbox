@@ -226,7 +226,7 @@ actor TangledAdapter: ForgeAdapter {
             webURL: webURL(for: newest, kind: kind, details: details),
             unread: true,
             // Only public repositories have details.
-            isPrivate: newest.repoDid.flatMap { details.repositories[$0] } == nil
+            isPrivate: newest.repoDid.flatMap { details.repositories[$0] } == nil,
         )
     }
 
