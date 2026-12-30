@@ -168,7 +168,8 @@ actor GiteaAdapter: ForgeAdapter {
             updatedAt: thread.updatedAt,
             createdAt: nil,
             webURL: itemURL,
-            unread: thread.unread
+            unread: thread.unread,
+            isPrivate: thread.repository.isPrivate
         )
     }
 

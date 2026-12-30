@@ -187,9 +187,14 @@ actor GitHubAdapter: ForgeAdapter {
             updatedAt: thread.updatedAt,
             createdAt: details?.createdAt,
             webURL: details?.htmlURL ?? thread.webURL,
-            unread: thread.unread
+            unread: thread.unread,
+            isPrivate: thread.repository.isPrivate || !publicSubjects.contains(thread.subject.type)
         )
     }
+
+    /// Subjects anyone can see in a public repository. Others, such as security alerts, may
+    /// only be visible to its maintainers.
+    private static let publicSubjects: Set<SubjectType> = [.issue, .pullRequest, .discussion, .commit, .release, .checkSuite]
 
     /// Asks for an avatar at ``AvatarSize/pixels`` instead of full size (often 460 pixels or more).
     ///

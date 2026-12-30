@@ -112,6 +112,9 @@ public struct Target: Decodable, Sendable, Hashable {
     /// The target's state, such as `opened` or `merged`.
     public let state: TargetState?
 
+    /// Whether an issue is confidential, which hides it even in a public project.
+    public let isConfidential: Bool?
+
     /// The user who created the target.
     public let author: User?
 
@@ -126,6 +129,7 @@ public struct Target: Decodable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case iid, title, state, author
+        case isConfidential = "confidential"
         case webURL = "web_url"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
@@ -136,6 +140,7 @@ public struct Target: Decodable, Sendable, Hashable {
         iid = try? container.decodeIfPresent(Int.self, forKey: .iid)
         title = try? container.decodeIfPresent(String.self, forKey: .title)
         state = try? container.decodeIfPresent(TargetState.self, forKey: .state)
+        isConfidential = try? container.decodeIfPresent(Bool.self, forKey: .isConfidential)
         author = try? container.decodeIfPresent(User.self, forKey: .author)
         webURL = try? container.decodeIfPresent(URL.self, forKey: .webURL)
         createdAt = try? container.decodeIfPresent(Date.self, forKey: .createdAt)

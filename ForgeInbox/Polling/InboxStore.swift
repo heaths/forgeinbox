@@ -36,16 +36,20 @@ final class InboxStore {
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let spotlight: SpotlightIndexer?
     @ObservationIgnored private var clearNewItemsTask: Task<Void, Never>?
 
     /// Creates a store for `accounts`' items.
     /// - Parameters:
     ///   - defaults: Where settings, such as ``notificationDelayKey``, are read.
     ///   - session: The session forge API requests use; tests pass one that serves canned responses.
-    init(accounts: AccountStore, defaults: UserDefaults = .standard, session: URLSession = NetworkSessions.api) {
+    ///   - spotlight: Keeps the items in Spotlight, or `nil` to leave Spotlight alone.
+    init(accounts: AccountStore, defaults: UserDefaults = .standard, session: URLSession = NetworkSessions.api,
+         spotlight: SpotlightIndexer? = nil) {
         self.accounts = accounts
         self.defaults = defaults
         self.session = session
+        self.spotlight = spotlight
     }
 
     // MARK: - New items
@@ -149,6 +153,9 @@ final class InboxStore {
                         foundNewItems = true
                     }
                     itemsByAccount[id] = result.items
+                    if let account = accounts.accounts.first(where: { $0.id == id }) {
+                        spotlight?.update(account, items: result.items)
+                    }
                     accountErrors[id] = nil
                     outcomes[id] = .success(nextPollAfter: result.nextPollAfter)
                 case .failure(let problem, let retryAfter):
@@ -194,6 +201,8 @@ final class InboxStore {
             accountErrors[id] = nil
             seenItems[id] = nil
         }
+
+        spotlight?.removeAccounts(except: Set(current.keys))
 
         for account in current.values where adapters[account.id] == nil {
             if let adapter = makeAdapter(for: account) {
@@ -251,7 +260,9 @@ final class InboxStore {
                     }
                 }
             })
-            return GitLabAdapter(account: account, session: session) {
+            let spotlightSettings = SpotlightSettings(defaults: defaults)
+            return GitLabAdapter(account: account, session: session,
+                                 needsVisibility: { spotlightSettings.needsVisibility(for: account) }) {
                 GitLabKit.AccessToken(try await provider.token().accessToken)
             }
         case .gitea, .forgejo, .codeberg:
@@ -360,7 +371,10 @@ final class InboxStore {
                 }
             }
             for await (accountID, message) in group {
-                guard let message else { continue }
+                guard let message else {
+                    spotlight?.markRead(byAccount[accountID, default: []].map(\.id))
+                    continue
+                }
                 // Put back anything a refresh hasn't already brought back.
                 let present = Set(itemsByAccount[accountID, default: []].map(\.id))
                 itemsByAccount[accountID, default: []] += byAccount[accountID, default: []].filter { !present.contains($0.id) }
@@ -373,6 +387,29 @@ final class InboxStore {
                 )
             }
         }
+    }
+
+    // MARK: - Spotlight
+
+    /// Applies changed Spotlight settings to the items already fetched and indexed.
+    func spotlightSettingsDidChange() {
+        spotlight?.settingsDidChange(accounts: accounts.accounts, items: itemsByAccount)
+    }
+
+    /// Opens an item chosen in Spotlight and marks it read, like clicking it in the inbox.
+    ///
+    /// Returns once that's done, since the system may quit the app soon after an intent finishes.
+    /// - Parameter openURL: Opens the item's page; tests capture it instead.
+    func openFromSpotlight(id: InboxItem.ID, webURL: URL, openURL: @MainActor (URL) -> Void = { ExternalBrowser.open($0) }) async {
+        openURL(webURL)
+        // Spotlight may have launched the app to open the item, before anything was fetched.
+        syncAdapters()
+        let item = items.first { $0.id == id } ?? spotlight?.unreadItem(id: id)
+        if let item {
+            Logger.UI.read.info("Open item \(item.serviceID, privacy: .private(mask: .hash)) for account \(item.accountID, privacy: .public) from Spotlight")
+            await didOpen(item)
+        }
+        await spotlight?.pendingChangesCompleted()
     }
 
     private enum Outcome: Sendable {

@@ -17,7 +17,7 @@ public struct Repository: Decodable, Sendable, Hashable, Identifiable {
     /// The user or organization that owns the repository.
     public internal(set) var owner: User
 
-    /// Whether the repository is private.
+    /// Whether the repository is private, or `true` if the server didn't say.
     public let isPrivate: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -34,6 +34,6 @@ public struct Repository: Decodable, Sendable, Hashable, Identifiable {
         fullName = try container.decode(String.self, forKey: .fullName)
         htmlURL = try? container.decodeIfPresent(URL.self, forKey: .htmlURL)
         owner = try container.decode(User.self, forKey: .owner)
-        isPrivate = try container.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
+        isPrivate = try container.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? true
     }
 }
