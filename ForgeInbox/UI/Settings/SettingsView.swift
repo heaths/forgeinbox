@@ -25,6 +25,10 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(PollEngine.self) private var pollEngine
+    @Environment(InboxStore.self) private var inbox
+    @AppStorage(SpotlightSettings.isEnabledKey) private var showsInSpotlight = true
+    @AppStorage(SpotlightSettings.includesPrivateKey) private var spotlightIncludesPrivate = false
+    @AppStorage(SpotlightSettings.readItemDaysKey) private var spotlightReadItemDays = SpotlightSettings.defaultReadItemDays
     @AppStorage(InboxStore.notificationDelayKey) private var notificationDelay = InboxStore.defaultNotificationDelay
     @AppStorage(PollEngine.baseIntervalKey) private var pollInterval = Self.seconds(IntervalPolicy.defaultBase)
     // The pop-up's natural width, so the slider below matches it at any text size or language.
@@ -35,6 +39,14 @@ private struct GeneralSettingsView: View {
 
         Form {
             Section {
+                Toggle(isOn: $launchAtLogin.isEnabled) {
+                    Text("Launch at login")
+                    if let error = launchAtLogin.lastError {
+                        Text(error.localizedDescription)
+                            .foregroundStyle(.red)
+                    }
+                }
+
                 LabeledContent {
                     Picker("Check for new items", selection: pollIntervalChoice) {
                         ForEach(IntervalPolicy.baseChoices, id: \.self) { interval in
@@ -76,14 +88,29 @@ private struct GeneralSettingsView: View {
                 }
             }
 
-            Section {
-                Toggle("Launch at login", isOn: $launchAtLogin.isEnabled)
-            } footer: {
-                if let error = launchAtLogin.lastError {
-                    Text(error.localizedDescription)
-                        .foregroundStyle(.red)
+            Section("Spotlight") {
+                Toggle("Show inbox items in Spotlight", isOn: $showsInSpotlight)
+                Group {
+                    Toggle(isOn: $spotlightIncludesPrivate) {
+                        Text("Include private repositories")
+                        Text("Includes all repositories on self-hosted servers.")
+                    }
+                    Picker(selection: $spotlightReadItemDays) {
+                        Text("Don't keep").tag(0)
+                        Text("1 week").tag(7)
+                        Text("2 weeks").tag(14)
+                        Text("1 month").tag(30)
+                        Text("3 months").tag(90)
+                    } label: {
+                        Text("Keep read items")
+                        Text("Unread items always stay in Spotlight.")
+                    }
                 }
+                .disabled(!showsInSpotlight)
             }
+            .onChange(of: showsInSpotlight) { inbox.spotlightSettingsDidChange() }
+            .onChange(of: spotlightIncludesPrivate) { inbox.spotlightSettingsDidChange() }
+            .onChange(of: spotlightReadItemDays) { inbox.spotlightSettingsDidChange() }
         }
         .settingsPane()
     }
@@ -137,7 +164,7 @@ private struct AccountsSettingsView: View {
     @State private var isConfirmingRemoveAll = false
     @State private var errorMessage: String?
     @State private var signingIn: Account?
-    // Measured from a row, so the list fits `visibleRows` at any text size.
+    // Measured from the tallest row, so the list fits `visibleRows` at any text size.
     @State private var rowHeight: CGFloat?
 
     /// How many accounts the list shows before it scrolls.
@@ -163,7 +190,7 @@ private struct AccountsSettingsView: View {
                                     remove(account.id)
                                 }
                                 .padding(.vertical, 6)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = max(rowHeight ?? 0, $0) }
                             }
                         }
                     }
@@ -303,6 +330,29 @@ private extension View {
     }
 }
 
+/// Shows a self-hosted account's items in Spotlight even when private ones are left out.
+private struct SpotlightPrivateItemsToggle: View {
+    @Environment(InboxStore.self) private var inbox
+    @AppStorage(SpotlightSettings.isEnabledKey) private var showsInSpotlight = true
+    @AppStorage(SpotlightSettings.includesPrivateKey) private var includesPrivate = false
+    @AppStorage private var includesAccount: Bool
+
+    init(accountID: Account.ID) {
+        _includesAccount = AppStorage(wrappedValue: false, SpotlightSettings.includesPrivateKey(for: accountID))
+    }
+
+    var body: some View {
+        if showsInSpotlight {
+            // On and dimmed when the General setting already includes every account.
+            Toggle("Show in Spotlight", isOn: includesPrivate ? .constant(true) : $includesAccount)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .disabled(includesPrivate)
+                .onChange(of: includesAccount) { inbox.spotlightSettingsDidChange() }
+        }
+    }
+}
+
 private struct AccountRow: View {
     let account: Account
     let problem: AccountProblem?
@@ -323,6 +373,9 @@ private struct AccountRow: View {
                         .foregroundStyle(.secondary)
                         .help(problem.message)
                         .accessibilityLabel(problem.message)
+                }
+                if account.isSelfHosted {
+                    SpotlightPrivateItemsToggle(accountID: account.id)
                 }
             }
             Spacer()
@@ -361,9 +414,11 @@ private struct AccountRow: View {
 
 #Preview("General") {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
+    let inbox = InboxStore(accounts: accounts)
     GeneralSettingsView()
         .environment(LaunchAtLogin())
-        .environment(PollEngine.preview(inbox: InboxStore(accounts: accounts)))
+        .environment(inbox)
+        .environment(PollEngine.preview(inbox: inbox))
 }
 
 #Preview("Accounts (empty)") {
@@ -377,6 +432,7 @@ private struct AccountRow: View {
     let accounts = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
     let inbox = InboxStore(accounts: accounts)
     _ = try? accounts.add(Account(kind: .github, baseURL: URL(string: "https://api.github.com")!, login: "heaths", userID: "1"), token: "x")
+    _ = try? accounts.add(Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.example.com/api/v4")!, login: "heaths", userID: "2"), token: "x")
     return AccountsSettingsView()
         .environment(accounts)
         .environment(inbox)

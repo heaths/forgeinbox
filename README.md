@@ -10,6 +10,7 @@ Forge Inbox is a macOS menu bar app that brings your notifications from code for
 - **Group and filter.** Group by repository, account, or type, and filter to just the issues, pull requests, discussions, or releases you care about.
 - **See state at a glance.** Icons show whether each issue or pull request is open, closed, merged, or a draft, along with why you were notified and who was involved.
 - **Mark as read.** Mark a single item or a whole group as read right from the menu. Opening an item marks it read too, except for [GitLab](#gitlab) to-dos.
+- **Find items in Spotlight.** Search for items in your inbox, or use **Open Inbox Item** to browse them. Private repositories and self-hosted servers are left out unless you include them in Settings.
 - **Private by design.** Tokens are kept in your keychain and only sent to the service they belong to.
 
 ## Installation

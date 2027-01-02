@@ -5,6 +5,7 @@ import SwiftUI
 /// Add Account and Settings windows.
 @main
 struct ForgeInboxApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var launchAtLogin = LaunchAtLogin()
     @State private var accountStore: AccountStore
     @State private var inbox: InboxStore
@@ -12,7 +13,7 @@ struct ForgeInboxApp: App {
 
     init() {
         // Previews and tests run inside the app process, so they get in-memory services that
-        // never touch iCloud or the Keychain, and an engine that never polls.
+        // never touch iCloud, the Keychain or Spotlight, and an engine that never polls.
         if Self.isRunningForPreviews || Self.isHostingTests {
             let accountStore = AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())
             _accountStore = State(initialValue: accountStore)
@@ -26,17 +27,24 @@ struct ForgeInboxApp: App {
         let accountStore = AccountStore(settings: CloudSettingsStore(), credentials: KeychainCredentialStore(),
                                         deviceCredentials: KeychainCredentialStore.thisDevice())
         _accountStore = State(initialValue: accountStore)
-        let inbox = InboxStore(accounts: accountStore)
+        let spotlight = SpotlightIndexer(index: CoreSpotlightIndex(), fileURL: SpotlightIndexer.defaultFileURL)
+        let inbox = InboxStore(accounts: accountStore, spotlight: spotlight)
         _inbox = State(initialValue: inbox)
         let pollEngine = PollEngine(
             inbox: inbox,
             scheduler: BackgroundActivityPollScheduler(),
-            conditions: MacPollConditionsProvider()
+            conditions: MacPollConditionsProvider(),
         )
         _pollEngine = State(initialValue: pollEngine)
 
-        // App Intents such as RefreshInboxIntent get the engine through @Dependency.
+        // App Intents such as RefreshInboxIntent get these through @Dependency.
         AppDependencyManager.shared.add(dependency: pollEngine)
+        AppDependencyManager.shared.add(dependency: inbox)
+        AppDependencyManager.shared.add(dependency: spotlight)
+        appDelegate.onOpenItem = { id in
+            guard let entry = spotlight.entries(for: [id]).first else { return }
+            Task { await inbox.openFromSpotlight(id: id, webURL: entry.webURL) }
+        }
     }
 
     /// Whether Xcode is hosting this process to render previews.
@@ -70,9 +78,8 @@ struct ForgeInboxApp: App {
                 .environment(inbox)
                 .environment(pollEngine)
         }
-        // Open at a size that shows the whole form; the content's minimum keeps it from shrinking smaller.
-        .defaultSize(width: 460, height: 420)
-        .windowResizability(.contentMinSize)
+        // Follows the form's height, which depends on the service and sign-in method.
+        .windowResizability(.contentSize)
         // Only open when asked, not at launch.
         .defaultLaunchBehavior(.suppressed)
 

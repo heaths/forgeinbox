@@ -192,6 +192,17 @@ struct GitLabClientTests {
         #expect(mergeRequests[1].mergedAt == (try Date("2026-12-01T12:00:00Z", strategy: .iso8601)))
     }
 
+    @Test func fetchesProjectVisibility() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            #expect(request.url?.path == "/api/v4/projects/2")
+            return (.stub(request), try .fixture("project"))
+        }
+
+        let visibility = try await GitLabClient(baseURL: baseURL, session: session).projectVisibility(projectID: 2, token: token)
+
+        #expect(visibility == .internal)
+    }
+
     @Test func fetchesCurrentUserWithAbsoluteAvatar() async throws {
         let session = StubURLProtocol.makeSession { request in
             #expect(request.url?.absoluteString == "https://gitlab.example.com/gitlab/api/v4/user")

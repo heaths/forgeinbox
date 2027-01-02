@@ -39,6 +39,7 @@ struct TangledAdapterTests {
         #expect(item.title == "Fix it")
         #expect(item.kind == .issue)
         #expect(item.state == .open)
+        #expect(!item.isPrivate)
         #expect(item.reason == ItemReason(label: "mentioned", rawValue: "user_mentioned"))
         #expect(item.updatedAt == (try Date("2026-12-26T12:00:00Z", strategy: .iso8601)))
         #expect(item.webURL.absoluteString == "https://tangled.org/tangled.org/core/issues/7#comment-new")

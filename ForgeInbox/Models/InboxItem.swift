@@ -46,6 +46,10 @@ nonisolated struct InboxItem: Identifiable, Hashable, Sendable {
 
     /// Whether the item is unread.
     let unread: Bool
+
+    /// Whether some people can't see the item on the service. Unless the service says it's
+    /// public, assume it isn't.
+    var isPrivate = true
 }
 
 /// What an inbox item is about.

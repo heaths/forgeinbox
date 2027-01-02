@@ -37,6 +37,8 @@ extension Logger {
     nonisolated enum Storage {
         /// iCloud key-value store changes and problems.
         static let sync = Logger(subsystem: Subsystem.storage, category: "Sync")
+        /// Items kept in Spotlight.
+        static let spotlight = Logger(subsystem: Subsystem.storage, category: "Spotlight")
     }
 }
 

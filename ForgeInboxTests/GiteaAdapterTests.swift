@@ -23,6 +23,7 @@ struct GiteaAdapterTests {
         #expect(item.avatarURLs.map(\.absoluteString) == ["https://codeberg.org/avatars/abc?size=40"])
         #expect(item.webURL.absoluteString == "https://codeberg.org/forgejo/forgejo/pulls/42")
         #expect(item.unread)
+        #expect(!item.isPrivate)
     }
 
     @Test(arguments: [

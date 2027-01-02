@@ -103,6 +103,21 @@ public struct GitLabClient: Sendable {
         return try response.requireContent()
     }
 
+    // MARK: - Projects
+
+    /// Fetches who can see a project (`GET /projects/{id}`), which to-dos leave out.
+    ///
+    /// Needs `read_api` or `api`.
+    public func projectVisibility(projectID: Int, token: AccessToken) async throws -> ProjectVisibility {
+        let response: Response<ProjectDetails> = try await send(request(url(for: "projects/\(projectID)"), token: token))
+        return try response.requireContent().visibility
+    }
+
+    /// The only field read from a full project.
+    private struct ProjectDetails: Decodable, Sendable {
+        let visibility: ProjectVisibility
+    }
+
     // MARK: - URLs
 
     /// The web root that matches an API root: `<host>/api/v4` → `<host>`.
