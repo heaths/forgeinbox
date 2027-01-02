@@ -39,6 +39,28 @@ swift test
 
 The [test workflow](.github/workflows/test.yml) runs each of them for every push and pull request to `main`.
 
+## Profiling
+
+The app emits signposts around its network work, so Instruments can show what each poll costs in CPU time, requests and wakeups:
+
+1. Quit any other running copy of Forge Inbox. Two copies can reuse each other's single-use refresh tokens and sign you out.
+2. In Xcode, choose **Product > Profile** (⌘I). This uses the Release build, which needs the project's Developer ID certificate. Without it, set the build configuration to **Debug** under **Product > Scheme > Edit Scheme > Profile**, and don't commit that change. Debug builds always poll every minute and are less optimized.
+3. Choose the **Time Profiler** template, then click **+** to add the **os_signpost**, **HTTP Traffic** and **Activity Monitor** instruments. To reuse this setup, choose **File > Save as Template**.
+4. Record, wait for the launch poll, then choose **Refresh** in the app a few times.
+
+In the os_signpost track, look under `dev.heaths.ForgeInbox.Network`:
+
+| Category | Interval | What it shows |
+| --- | --- | --- |
+| `Polling` | `Poll` | One poll, with its trigger (such as `scheduled`, `wake` or `user`) and how many accounts were due. |
+| `Read` | `Fetch inbox` | One account's fetch, ending with "Inbox unchanged", "Fetched inbox" or the failure. |
+
+Select an interval to limit the other tracks to that time. "Inbox unchanged" doesn't always mean `304 Not Modified`: Codeberg, for example, sends no validators, so check the status in HTTP Traffic.
+
+Instruments' Power Profiler doesn't support macOS. Compare CPU time and idle wakeups instead, or see the **Energy** tab in the Activity Monitor app. The app polls less often on battery, in Low Power Mode and when you're away, so keep those the same between recordings.
+
+Don't share or commit `.trace` files. The app's own logs and signposts leave out tokens and repository names, but HTTP Traffic captures request URLs and headers, which can include both.
+
 ## Translations
 
 Strings live in String Catalogs (`Localizable.xcstrings`) in the app and in each package. New translations are drafted by AI and marked **Needs Review**. People review them on [Tolgee](https://app.tolgee.io/projects/37407), which is open to community translation: anyone with a free Tolgee account can suggest a translation or comment, and project members accept suggestions and mark translations **Reviewed**.

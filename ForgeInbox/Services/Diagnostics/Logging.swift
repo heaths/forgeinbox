@@ -44,6 +44,9 @@ extension OSSignposter {
     /// Signposts for authentication calls, shown in Instruments' os_signpost track.
     nonisolated static let auth = OSSignposter(logger: Logger.Network.auth)
 
+    /// Signposts for polls, which group the fetches they start.
+    nonisolated static let polling = OSSignposter(logger: Logger.Network.polling)
+
     /// Signposts for fetching and marking items read.
     nonisolated static let read = OSSignposter(logger: Logger.Network.read)
 
