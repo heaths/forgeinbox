@@ -24,15 +24,25 @@ actor GitLabAdapter: ForgeAdapter {
     /// one. See ``CachedDetails``.
     private var detailsCache: [IssueKey: CachedDetails] = [:]
 
+    /// Whether projects are public, by project ID. See ``refreshVisibility(token:)``.
+    private var visibilityCache: [Int: CachedVisibility] = [:]
+
+    /// Whether anything uses ``InboxItem/isPrivate`` now, so projects are only looked up then.
+    private let needsVisibility: @Sendable () -> Bool
+
     /// Creates an adapter.
     ///
     /// - Parameters:
     ///   - account: A GitLab account whose base URL is the API root, such as `https://gitlab.com/api/v4`.
     ///   - session: A session with its URL cache disabled.
+    ///   - needsVisibility: Whether to look up which projects are public, one request each. To-dos
+    ///     don't say, so without it every item counts as private.
     ///   - token: Returns the account's token, for example from the Keychain.
-    init(account: Account, session: URLSession, token: @escaping @Sendable () async throws -> AccessToken) {
+    init(account: Account, session: URLSession, needsVisibility: @escaping @Sendable () -> Bool = { false },
+         token: @escaping @Sendable () async throws -> AccessToken) {
         self.account = account
         self.client = GitLabClient(baseURL: account.baseURL, session: session)
+        self.needsVisibility = needsVisibility
         self.token = token
     }
 
@@ -62,6 +72,8 @@ actor GitLabAdapter: ForgeAdapter {
         let pollAfter = response.metadata.serverRequestedWait
 
         guard case .modified(var todos) = response.content else {
+            // Lookups may have failed or been off when these to-dos were fetched.
+            await refreshVisibility(token: token)
             return FetchResult(items: snapshot?.items ?? [], changed: false, nextPollAfter: pollAfter)
         }
 
@@ -80,9 +92,15 @@ actor GitLabAdapter: ForgeAdapter {
         let items = todos.map { todo in
             Self.makeItem(from: todo, details: IssueKey(todo).flatMap { detailsCache[$0]?.details }, accountID: account.id, webURL: webURL)
         }
-        let changed = items != snapshot?.items
-        snapshot = Snapshot(items: items, conditions: response.metadata.conditions)
-        return FetchResult(items: items, changed: changed, nextPollAfter: pollAfter)
+        let previous = snapshot?.items
+        // Confidential issues stay private wherever they are, so leave out their projects.
+        let projectIDs = todos.filter { $0.target?.isConfidential != true }
+            .compactMap { todo in todo.project.map { (String(todo.id), $0.id) } }
+        snapshot = Snapshot(items: items, projectIDs: Dictionary(projectIDs) { first, _ in first },
+                            conditions: response.metadata.conditions)
+        await refreshVisibility(token: token)
+        let current = snapshot?.items ?? items
+        return FetchResult(items: current, changed: current != previous, nextPollAfter: pollAfter)
     }
 
     func markRead(_ item: InboxItem) async throws {
@@ -191,6 +209,42 @@ actor GitLabAdapter: ForgeAdapter {
         // Drop entries for issues that are gone or reopened so the cache doesn't grow forever.
         let keys = Set(todos.filter { $0.target?.state == .closed }.compactMap(IssueKey.init))
         detailsCache = detailsCache.filter { keys.contains($0.key) }
+    }
+
+    /// Looks up which of the held to-dos' projects are public and updates the items to match.
+    ///
+    /// Answers are kept for a day, since a project can be made private later. A project that
+    /// can't be looked up counts as private until a later fetch succeeds.
+    private func refreshVisibility(token: AccessToken) async {
+        guard needsVisibility(), let projectIDs = snapshot?.projectIDs else { return }
+        let ids = Set(projectIDs.values)
+        visibilityCache = visibilityCache.filter { ids.contains($0.key) && $0.value.checkedAt.timeIntervalSinceNow > -86_400 }
+
+        let missing = ids.subtracting(visibilityCache.keys)
+        if !missing.isEmpty {
+            let client = client
+            await withTaskGroup(of: (Int, ProjectVisibility?).self) { group in
+                for id in missing {
+                    group.addTask { (id, try? await client.projectVisibility(projectID: id, token: token)) }
+                }
+                for await (id, visibility) in group {
+                    guard let visibility else { continue }
+                    visibilityCache[id] = CachedVisibility(isPublic: visibility == .public, checkedAt: .now)
+                }
+            }
+            let failures = missing.subtracting(visibilityCache.keys).count
+            if failures > 0 {
+                Logger.Network.read.error("Couldn't check whether \(failures) of \(missing.count) projects are public for account \(self.account.id, privacy: .public)")
+            }
+        }
+
+        // Read the snapshot again: items may have been marked done during the requests.
+        guard var updated = snapshot else { return }
+        for index in updated.items.indices {
+            guard let projectID = updated.projectIDs[updated.items[index].serviceID] else { continue }
+            updated.items[index].isPrivate = visibilityCache[projectID]?.isPublic != true
+        }
+        snapshot = updated
     }
 
     // MARK: - Mapping
@@ -333,8 +387,15 @@ extension GitLabAdapter {
 }
 
 private extension GitLabAdapter {
+    struct CachedVisibility {
+        let isPublic: Bool
+        let checkedAt: Date
+    }
+
     struct Snapshot {
         var items: [InboxItem]
+        /// The project of each to-do whose privacy depends on it, by ``InboxItem/serviceID``.
+        let projectIDs: [String: Int]
         let conditions: ConditionalRequestState
 
         /// Removes items after their to-dos were marked done.

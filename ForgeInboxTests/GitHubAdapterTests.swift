@@ -33,6 +33,14 @@ struct GitHubAdapterTests {
         #expect(sized.absoluteString == expected)
     }
 
+    @Test func securityAlertInPublicRepositoryIsPrivate() throws {
+        let issue = try Self.thread(type: "Issue", path: "issues/1", reason: "comment")
+        let alert = try Self.thread(type: "RepositoryVulnerabilityAlert", path: "alerts/1", reason: "security_alert")
+
+        #expect(!GitHubAdapter.makeItem(from: issue, details: nil, accountID: accountID).isPrivate)
+        #expect(GitHubAdapter.makeItem(from: alert, details: nil, accountID: accountID).isPrivate)
+    }
+
     @Test func mapsPullRequestWithoutDetails() throws {
         let thread = try Self.thread(type: "PullRequest", path: "pulls/42", reason: "some_new_reason")
 

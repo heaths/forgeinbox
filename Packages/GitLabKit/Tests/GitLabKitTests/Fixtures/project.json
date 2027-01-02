@@ -1,0 +1,7 @@
+{
+  "id": 2,
+  "name": "cli",
+  "path_with_namespace": "gitlab-org/cli",
+  "visibility": "internal",
+  "web_url": "https://gitlab.example.com/gitlab-org/cli"
+}

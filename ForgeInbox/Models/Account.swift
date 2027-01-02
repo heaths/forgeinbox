@@ -33,10 +33,23 @@ nonisolated struct Account: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-extension Account {
+nonisolated extension Account {
     /// The host people browse to, such as "github.com" for `https://api.github.com`.
     var webHost: String {
         let host = baseURL.host() ?? baseURL.absoluteString
         return host.hasPrefix("api.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Whether the account is on a server that a company or person runs themselves, rather than
+    /// on the service's public site.
+    var isSelfHosted: Bool {
+        switch kind {
+        case .github: webHost != "github.com"
+        case .gitlab: webHost != "gitlab.com"
+        case .gitea: webHost != "gitea.com"
+        case .codeberg: webHost != "codeberg.org"
+        case .forgejo: true
+        case .tangled: false
+        }
     }
 }

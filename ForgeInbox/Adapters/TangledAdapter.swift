@@ -224,7 +224,9 @@ actor TangledAdapter: ForgeAdapter {
             updatedAt: newest.createdAt,
             createdAt: ticket?.createdAt,
             webURL: webURL(for: newest, kind: kind, details: details),
-            unread: true
+            unread: true,
+            // Only public repositories have details.
+            isPrivate: newest.repoDid.flatMap { details.repositories[$0] } == nil,
         )
     }
 

@@ -17,6 +17,8 @@ struct AddAccountView: View {
     @State private var gitLabModel: AddGitLabAccountModel
     @State private var giteaModel: AddGiteaAccountModel
     @State private var tangledModel: AddTangledAccountModel
+    /// Whether to show a self-hosted account's items in Spotlight.
+    @State private var showsInSpotlight = false
 
     /// Takes the store directly, not from the environment, so the models exist before the
     /// window first measures its content. An empty first layout made the window too small.
@@ -32,21 +34,20 @@ struct AddAccountView: View {
         Group {
             switch service {
             case .gitlab:
-                AddGitLabAccountForm(model: gitLabModel, service: $service) { close() }
+                AddGitLabAccountForm(model: gitLabModel, service: $service, showsInSpotlight: $showsInSpotlight) { close() }
             case .gitea, .forgejo, .codeberg:
-                AddGiteaAccountForm(model: giteaModel, service: $service) { close() }
+                AddGiteaAccountForm(model: giteaModel, service: $service, showsInSpotlight: $showsInSpotlight) { close() }
             case .tangled:
                 AddTangledAccountForm(model: tangledModel, service: $service) { close() }
             case .github:
-                AddGitHubAccountForm(model: gitHubModel, service: $service) { close() }
+                AddGitHubAccountForm(model: gitHubModel, service: $service, showsInSpotlight: $showsInSpotlight) { close() }
             }
         }
-        // A grouped form scrolls, so it can't tell the window how tall to be. Give the
-        // window a minimum that fits the form; it can still grow if the user resizes it.
-        .frame(minWidth: 440, minHeight: 380)
+        .addAccountPane()
         // Start fresh each time the window opens, so old input doesn't linger.
         .onAppear {
             service = .github
+            showsInSpotlight = false
             gitHubModel = AddGitHubAccountModel(accounts: accountStore)
             gitLabModel = AddGitLabAccountModel(accounts: accountStore)
             giteaModel = AddGiteaAccountModel(accounts: accountStore)
@@ -65,20 +66,24 @@ struct AddAccountView: View {
             }
         }
         .onChange(of: gitHubModel.phase) { _, phase in
-            if case .finished = phase { finish() }
+            if case .finished(let account) = phase { finish(account) }
         }
         .onChange(of: gitLabModel.phase) { _, phase in
-            if case .finished = phase { finish() }
+            if case .finished(let account) = phase { finish(account) }
         }
         .onChange(of: giteaModel.phase) { _, phase in
-            if case .finished = phase { finish() }
+            if case .finished(let account) = phase { finish(account) }
         }
         .onChange(of: tangledModel.phase) { _, phase in
-            if case .finished = phase { finish() }
+            if case .finished(let account) = phase { finish(account) }
         }
     }
 
-    private func finish() {
+    private func finish(_ account: Account) {
+        // Before the first poll, which adds the account's items.
+        if account.isSelfHosted {
+            UserDefaults.standard.set(showsInSpotlight, forKey: SpotlightSettings.includesPrivateKey(for: account.id))
+        }
         Task { await pollEngine.poll(.accountsChanged) }
         close()
     }
@@ -107,9 +112,33 @@ private struct ServicePicker: View {
     }
 }
 
+/// Offers to show a self-hosted server's items in Spotlight, which leaves out private ones by default.
+private struct SpotlightSection: View {
+    @Binding var isOn: Bool
+    @AppStorage(SpotlightSettings.isEnabledKey) private var isEnabled = true
+    @AppStorage(SpotlightSettings.includesPrivateKey) private var includesPrivate = false
+
+    var body: some View {
+        if isEnabled {
+            Section {
+                Toggle(isOn: includesPrivate ? .constant(true) : $isOn) {
+                    Text("Show in Spotlight")
+                    if includesPrivate {
+                        Text("Your Spotlight settings include private repositories for every account.")
+                    } else {
+                        Text("Forge Inbox treats every repository on this server as private.")
+                    }
+                }
+                .disabled(includesPrivate)
+            }
+        }
+    }
+}
+
 private struct AddGitHubAccountForm: View {
     @Bindable var model: AddGitHubAccountModel
     @Binding var service: ForgeKind
+    @Binding var showsInSpotlight: Bool
     let onCancel: () -> Void
 
     var body: some View {
@@ -133,6 +162,10 @@ private struct AddGitHubAccountForm: View {
                     }
                     .pickerStyle(.segmented)
                     methodContent
+                }
+
+                if model.host == .enterprise {
+                    SpotlightSection(isOn: $showsInSpotlight)
                 }
 
                 if let errorMessage = model.errorMessage {
@@ -282,6 +315,7 @@ struct BrowserAuthorizationView: View {
 private struct AddGiteaAccountForm: View {
     @Bindable var model: AddGiteaAccountModel
     @Binding var service: ForgeKind
+    @Binding var showsInSpotlight: Bool
     let onCancel: () -> Void
 
     var body: some View {
@@ -314,6 +348,10 @@ private struct AddGiteaAccountForm: View {
                     }
                     .pickerStyle(.segmented)
                     methodContent
+                }
+
+                if !model.isHosted {
+                    SpotlightSection(isOn: $showsInSpotlight)
                 }
 
                 if let errorMessage = model.errorMessage {
@@ -418,6 +456,7 @@ private struct AddGiteaAccountForm: View {
 private struct AddGitLabAccountForm: View {
     @Bindable var model: AddGitLabAccountModel
     @Binding var service: ForgeKind
+    @Binding var showsInSpotlight: Bool
     let onCancel: () -> Void
 
     var body: some View {
@@ -446,6 +485,10 @@ private struct AddGitLabAccountForm: View {
                     }
                     .pickerStyle(.segmented)
                     methodContent
+                }
+
+                if model.host == .selfManaged {
+                    SpotlightSection(isOn: $showsInSpotlight)
                 }
 
                 if let errorMessage = model.errorMessage {
@@ -650,37 +693,61 @@ struct AppPasswordField: View {
     }
 }
 
+private extension View {
+    /// Makes a form as tall as its content, so the window always shows all of it, trademark notices included.
+    func addAccountPane() -> some View {
+        scrollDisabled(true)
+            .frame(width: 460)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 #Preview("GitHub") {
     // An in-memory store keeps the preview away from iCloud and the Keychain.
     AddGitHubAccountForm(model: AddGitHubAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
-                         service: .constant(.github)) {}
-        .frame(width: 460, height: 420)
+                         service: .constant(.github), showsInSpotlight: .constant(false)) {}
+        .addAccountPane()
 }
 
 #Preview("GitLab") {
     AddGitLabAccountForm(model: AddGitLabAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
-                         service: .constant(.gitlab)) {}
-        .frame(width: 460, height: 520)
+                         service: .constant(.gitlab), showsInSpotlight: .constant(false)) {}
+        .addAccountPane()
+}
+
+#Preview("GitLab (self-managed)") {
+    let model = AddGitLabAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
+    model.host = .selfManaged
+    return AddGitLabAccountForm(model: model, service: .constant(.gitlab), showsInSpotlight: .constant(false)) {}
+        .addAccountPane()
+}
+
+#Preview("Gitea (self-hosted)") {
+    let model = AddGiteaAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
+    model.service = .gitea
+    model.host = .selfHosted
+    return AddGiteaAccountForm(model: model, service: .constant(.gitea), showsInSpotlight: .constant(false)) {}
+        .addAccountPane()
 }
 
 #Preview("Codeberg") {
     let model = AddGiteaAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
     model.service = .codeberg
-    return AddGiteaAccountForm(model: model, service: .constant(.codeberg)) {}
-        .frame(width: 460, height: 520)
+    return AddGiteaAccountForm(model: model, service: .constant(.codeberg), showsInSpotlight: .constant(false)) {}
+        .addAccountPane()
 }
 
 #Preview("Tangled") {
     AddTangledAccountForm(model: AddTangledAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore())),
                           service: .constant(.tangled)) {}
-        .frame(width: 460, height: 420)
+        .addAccountPane()
 }
 
 #Preview("Tangled App Password") {
     let model = AddTangledAccountModel(accounts: AccountStore(settings: InMemorySettingsStore(), credentials: InMemoryCredentialStore()))
     model.method = .appPassword
     return AddTangledAccountForm(model: model, service: .constant(.tangled)) {}
-        .frame(width: 460, height: 420)
+        .addAccountPane()
 }
 
 #Preview("Sign In Again") {

@@ -10,7 +10,15 @@ nonisolated struct ForgeInboxShortcuts: AppShortcutsProvider {
                 "Check \(.applicationName)",
             ],
             shortTitle: "Refresh",
-            systemImageName: "arrow.clockwise"
+            systemImageName: "arrow.clockwise",
+        )
+        AppShortcut(
+            intent: OpenInboxItemIntent(),
+            phrases: [
+                "Open an item in \(.applicationName)",
+            ],
+            shortTitle: "Open Inbox Item",
+            systemImageName: "tray",
         )
     }
 }

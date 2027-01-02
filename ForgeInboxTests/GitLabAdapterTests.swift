@@ -82,6 +82,31 @@ struct GitLabAdapterTests {
         #expect(result.items.map(\.state) == [.closed])
     }
 
+    @Test func looksUpWhichProjectsArePublicOnceWhenNeeded() async throws {
+        let server = ProjectServer()
+        let account = Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "alice", userID: "1")
+        let adapter = GitLabAdapter(account: account, session: server.session, needsVisibility: { true }) { AccessToken("x") }
+
+        let first = try await adapter.fetch()
+        _ = try await adapter.fetch()
+
+        // 1 is public, 2 internal, 3 can't be looked up, and 4 is a confidential issue in 1.
+        #expect(first.items.filter { !$0.isPrivate }.map(\.serviceID) == ["1"])
+        // The failed lookup is tried again; the others aren't.
+        #expect(server.lookups == [1: 1, 2: 1, 3: 2])
+    }
+
+    @Test func skipsProjectLookupsWhenNotNeeded() async throws {
+        let server = ProjectServer()
+        let account = Account(kind: .gitlab, baseURL: URL(string: "https://gitlab.com/api/v4")!, login: "alice", userID: "1")
+        let adapter = GitLabAdapter(account: account, session: server.session) { AccessToken("x") }
+
+        let result = try await adapter.fetch()
+
+        #expect(result.items.allSatisfy { $0.isPrivate })
+        #expect(server.lookups.isEmpty)
+    }
+
     @Test func mentionsShareOneLabelAndUnknownActionsKeepTheirName() throws {
         let addressed = try Self.todo(targetType: "Issue", action: "directly_addressed", state: "opened")
         let future = try Self.todo(targetType: "Issue", action: "merge_train_removed", state: "opened")
@@ -202,6 +227,41 @@ nonisolated struct ClosedIssueServer: Sendable {
         state.withLock {
             $0.issueUpdatedAt = issueUpdatedAt
             $0.mergeRequestState = mergeRequestState
+        }
+    }
+}
+
+/// Serves to-dos in a public (1), an internal (2) and a failing (3) project, plus a confidential
+/// issue in the public one, counting project requests.
+nonisolated struct ProjectServer: Sendable {
+    let session: URLSession
+    private let state: OSAllocatedUnfairLock<[Int: Int]>
+
+    /// How often each project was requested.
+    var lookups: [Int: Int] { state.withLock { $0 } }
+
+    init() {
+        let state = OSAllocatedUnfairLock(initialState: [Int: Int]())
+        self.state = state
+        session = StubURLProtocol.makeSession { request in
+            let path = request.url?.path ?? ""
+            if path == "/api/v4/todos" {
+                let todos = [(1, 1, false), (2, 2, false), (3, 3, false), (4, 1, true)].map { id, project, confidential in
+                    """
+                    { "id": \(id), "project": { "id": \(project), "name": "p", "path_with_namespace": "g/p\(project)" },
+                      "action_name": "assigned", "target_type": "Issue", "state": "pending",
+                      "target": { "id": \(id), "iid": \(id), "state": "opened", "title": "Issue", "confidential": \(confidential) },
+                      "target_url": "https://gitlab.com/g/p\(project)/-/issues/\(id)", "created_at": "2026-12-01T10:00:00.000Z" }
+                    """
+                }
+                return (.stub(request), Data("[\(todos.joined(separator: ","))]".utf8))
+            }
+            if path.hasPrefix("/api/v4/projects/"), let id = Int(request.url?.lastPathComponent ?? "") {
+                state.withLock { $0[id, default: 0] += 1 }
+                if id == 3 { return (.stub(request, status: 500), Data("{}".utf8)) }
+                return (.stub(request), Data(#"{ "id": \#(id), "visibility": "\#(id == 1 ? "public" : "internal")" }"#.utf8))
+            }
+            return (.stub(request, status: 404), Data("{}".utf8))
         }
     }
 }
