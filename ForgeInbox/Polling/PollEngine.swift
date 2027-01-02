@@ -152,7 +152,14 @@ final class PollEngine {
         Logger.Network.polling.debug("\(trigger.rawValue, privacy: .public) poll: \(due.count) of \(accountIDs.count) accounts due")
         guard !due.isEmpty else { return }
 
+        let signpost = OSSignposter.polling.beginInterval("Poll", id: OSSignposter.polling.makeSignpostID(),
+                                                          "trigger: \(trigger.rawValue, privacy: .public), accounts: \(due.count)")
         let outcomes = await inbox.refresh(only: due)
+        let failures = outcomes.values.count { if case .failure = $0 { true } else { false } }
+        // The store returns no outcomes when another refresh is already running.
+        let result = outcomes.isEmpty ? "Skipped: already refreshing" : "Polled \(outcomes.count) accounts, \(failures) failed"
+        OSSignposter.polling.endInterval("Poll", signpost, "\(result, privacy: .public)")
+
         for (id, outcome) in outcomes {
             schedules[id, default: .init()].record(outcome, at: start)
             Logger.Network.polling.debug("Account \(id, privacy: .public): \(String(describing: outcome), privacy: .public), \(self.schedules[id]?.failures ?? 0) failures in a row")
